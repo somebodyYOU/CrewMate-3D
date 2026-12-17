@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Crewmate 3D - Mystery & Deduction</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #050816;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-game { font-family: 'Fredoka', 'Inter', sans-serif; }
+        canvas { display: block; width: 100%; height: 100%; }
+        .btn-bubble {
+            transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+        }
+        .btn-bubble:hover { filter: brightness(1.08); transform: translateY(-1px); }
+        .btn-bubble:active { transform: scale(0.95); }
+        .hub-bg-space { background: radial-gradient(circle at 50% 35%, rgba(56,189,248,0.16), rgba(5,8,22,0.0) 60%); }
+        .hub-bg-nebula { background: radial-gradient(circle at 30% 30%, rgba(192,38,211,0.28), rgba(15,23,42,0.0) 60%), radial-gradient(circle at 75% 70%, rgba(56,189,248,0.22), rgba(15,23,42,0.0) 60%); }
+        .hub-bg-lava { background: radial-gradient(circle at 50% 80%, rgba(239,68,68,0.32), rgba(15,23,42,0.0) 65%); }
+        .hub-bg-aurora { background: radial-gradient(circle at 50% 20%, rgba(16,185,129,0.26), rgba(15,23,42,0.0) 60%); }
+        .glass-panel {
+            background: rgba(10, 15, 34, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .bloody-vignette {
+            box-shadow: inset 0 0 110px rgba(220, 38, 38, 0.65);
+        }
+        .play-glow {
+            box-shadow: 0 10px 32px rgba(16, 185, 129, 0.45), inset 0 2px 0 rgba(255,255,255,0.35);
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+    <!-- Fullscreen 3D Canvas -->
+    <canvas id="game-canvas" class="absolute inset-0 z-0"></canvas>
+
+    <!-- Toast Notification -->
+    <div id="toast-box" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-[120] opacity-0 transition-opacity duration-200">
+        <div id="toast-text" class="px-4 py-2 rounded-2xl bg-slate-900/95 border border-sky-400/50 text-white text-xs sm:text-sm font-extrabold shadow-2xl whitespace-nowrap"></div>
+    </div>
+
+    <!-- LOBBY HUB OVERLAY -->
+    <div id="lobby-screen" class="absolute inset-0 z-20 flex flex-col justify-between p-3 sm:p-5 pointer-events-none hub-bg-space">
+        <!-- Top Bar -->
+        <div class="flex flex-wrap items-start justify-between gap-2 pointer-events-auto">
+            <!-- Game Logo + Currency -->
+            <div class="flex flex-col gap-1.5">
+                <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-xl">
+                    <span class="text-2xl">🚀</span>
+                    <div>
+                        <h1 class="font-game text-base sm:text-xl font-bold tracking-wide text-white leading-none">Crewmate 3D</h1>
+                        <p class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Mystery &amp; Deduction</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <div class="glass-panel rounded-xl px-2.5 py-1 text-xs font-extrabold text-amber-300 flex items-center gap-1">
+                        <span>🪙</span><span id="stat-coins">500</span>
+                    </div>
+                    <div class="glass-panel rounded-xl px-2.5 py-1 text-xs font-extrabold text-yellow-300 flex items-center gap-1">
+                        <span>⭐</span><span id="stat-stars">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIP Tiers -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button id="btn-starter-vip" class="btn-bubble glass-panel rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-sky-300 border-sky-400/40">
+                    ⚡ Starter VIP
+                </button>
+                <button id="btn-vip" class="btn-bubble glass-panel rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-amber-300 border-amber-400/40">
+                    👑 VIP
+                </button>
+                <button id="btn-vip-plus" class="btn-bubble rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-white bg-gradienat-to-r from-fuchsia-600 to-purple-600 border border-fuchsia-300/60 shadow-lg">
+                    💎 VIP Plus
+                </button>
+            </div>
+        </div>
+
+        <!-- Middle Side Buttons (keeps center 3D Crewmate completely clear!) -->
+        <div class="flex items-center justify-between w-full pointer-events-none my-auto">
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <button id="btn-open-wardrobe" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-white flex items-center gap-2 shadow-xl">
+                    <span class="text-lg">🎨</span><span class="hidden sm:inline">Wardrobe</span>
+                </button>
+                <button id="btn-open-shop" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-amber-200 flex items-center gap-2 shadow-xl">
+                    <span class="text-lg">🛒</span><span class="hidden sm:inline">Shop</span>
+                </button>
+                <button id="btn-open-support" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-cyan-200 flex items-center gap-2 shadow-xl border-cyan-400/40">
+                    <span class="text-lg">🤖</span><span class="hidden sm:inline">Support AI</span>
+                </button>
+            </div>
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <button id="btn-open-settings" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-white flex items-center gap-2 shadow-xl">
+                    <span class="text-lg">⚙️</span><span class="hidden sm:inline">Settings</span>
+                </button>
+                <button id="btn-open-servers" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-emerald-200 flex items-center gap-2 shadow-xl">
+                    <span class="text-lg">🌐</span><span class="hidden sm:inline">Servers</span>
+                </button>
+                <button id="btn-open-clubs" class="btn-bubble glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-200 flex items-center gap-2 shadow-xl">
+                    <span class="text-lg">🛡️</span><span class="hidden sm:inline">Clubs</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="flex flex-col items-center gap-2 pointer-events-auto pb-1">
+            <div id="lobby-player-badge" class="glass-panel rounded-full px-4 py-1 text-[11px] font-extrabold text-sky-200 tracking-wide">
+                StarPlayer • Player
+            </div>
+            <button id="btn-play" class="btn-bubble play-glow font-game text-xl sm:text-2xl font-bold tracking-wider px-12 py-3 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 border-2 border-emerald-100">
+                ▶ PLAY
+            </button>
+        </div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud-layer" class="hidden absolute inset-0 z-20 flex flex-col justify-between p-3 sm:p-4 pointer-events-none">
+        <div class="flex items-start justify-between gap-2">
+            <div class="glass-panel rounded-2xl px-3.5 py-2 flex flex-col gap-0.5">
+                <div class="flex items-center gap-2">
+                    <span id="hud-mode-badge" class="px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-[10px] font-black text-sky-300">NORMAL</span>
+                    <span id="hud-timer" class="font-mono text-sm font-black text-amber-300">05:00</span>
+                </div>
+                <div id="hud-role" class="text-xs font-black text-white">CREWMATE</div>
+                <div id="hud-status" class="text-[11px] font-bold text-slate-300">Tasks: 0 / 3 • Alive: 8</div>
+            </div>
+            <button id="btn-exit-match" class="pointer-events-auto btn-bubble glass-panel rounded-xl px-3 py-2 text-xs font-extrabold text-rose-300 border-rose-400/40">
+                ✕ Exit
+            </button>
+        </div>
+
+        <div class="flex items-end justify-between w-full">
+            <!-- Mobile Virtual Joystick -->
+            <div id="joystick-zone" class="pointer-events-auto relative w-24 h-24 rounded-full bg-slate-900/40 border border-white/20 flex items-center justify-center touch-none">
+                <div id="joystick-knob" class="w-10 h-10 rounded-full bg-white/50 border border-white/80"></div>
+            </div>
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+                <button id="btn-task" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-sky-500 text-slate-950 font-black text-xs shadow-xl border border-sky-200">
+                    🔧 DO TASK [E]
+                </button>
+                <button id="btn-kill" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-rose-600 text-white font-black text-xs shadow-xl border border-rose-300">
+                    💥 ELIMINATE [SPACE]
+                </button>
+                <button id="btn-invis" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-fuchsia-600 text-white font-black text-xs shadow-xl border border-fuchsia-300">
+                    👻 INVISIBLE (10s) [V]
+                </button>
+                <button id="btn-lights" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-amber-500 text-slate-950 font-black text-xs shadow-xl border border-amber-200">
+                    💡 LIGHTS OUT [L]
+                </button>
+                <button id="btn-frame" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-purple-600 text-white font-black text-xs shadow-xl border border-purple-300">
+                    🎭 FRAME [F]
+                </button>
+                <button id="btn-meeting" class="btn-bubble px-4 py-3 rounded-2xl bg-indigo-500 text-white font-black text-xs shadow-xl border border-indigo-300">
+                    🚨 REPORT / MEET
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROLE REVEAL -->
+    <div id="role-reveal-screen" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center">
+        <div id="role-reveal-emoji" class="text-6xl mb-3">🚀</div>
+        <h2 id="role-reveal-title" class="font-game text-4xl sm:text-5xl font-bold text-sky-400 mb-2">CREWMATE</h2>
+        <p id="role-reveal-sub" class="text-sm sm:text-base text-slate-200 max-w-md font-semibold">Complete your tasks in 5 minutes without getting eliminated to earn a Star!</p>
+    </div>
+
+    <!-- GAME OVER -->
+    <div id="gameover-screen" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center">
+        <div class="glass-panel rounded-3xl p-6 max-w-sm w-full">
+            <div id="gameover-emoji" class="text-5xl mb-2">🏆</div>
+            <h2 id="gameover-title" class="font-game text-3xl font-bold text-emerald-400 mb-1">VICTORY!</h2>
+            <p id="gameover-desc" class="text-xs sm:text-sm text-slate-300 mb-4">You completed the match.</p>
+            <div id="gameover-rewards" class="text-xs font-extrabold text-amber-300 mb-5">+120 Coins 🪙</div>
+            <button id="btn-return-hub" class="btn-bubble w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-black text-sm">
+                Return to Hub
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL: WARDROBE -->
+    <div id="modal-wardrobe" class="hidden fixed inset-0 z-40 pointer-events-none flex items-end sm:items-center justify-center sm:justify-end p-2 sm:p-5">
+        <div class="glass-panel pointer-events-auto rounded-3xl p-4 sm:p-5 w-full sm:w-[370px] max-h-[52vh] sm:max-h-[88vh] overflow-y-auto shadow-2xl border border-sky-400/30">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-white">🎨 Wardrobe</h2>
+                <button data-close="modal-wardrobe" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-black text-sky-300 uppercase tracking-wider">Suit Colors</h3>
+                <button id="btn-toggle-glass" class="btn-bubble px-2.5 py-1 rounded-lg text-[10px] font-extrabold border border-sky-400/50 bg-slate-900 text-sky-200">
+                    🧊 Glass Mode: OFF (Starter VIP)
+                </button>
+            </div>
+            <div id="suits-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-4"></div>
+
+            <h3 class="text-xs font-black text-fuchsia-300 uppercase tracking-wider mb-2">👀 Eye Styles</h3>
+            <div id="eyes-grid" class="grid grid-cols-3 gap-2 mb-4"></div>
+
+            <h3 class="text-xs font-black text-amber-300 uppercase tracking-wider mb-2">👑 Hats &amp; Halos</h3>
+            <div id="hats-grid" class="grid grid-cols-3 gap-2 mb-4"></div>
+
+            <h3 class="text-xs font-black text-emerald-300 uppercase tracking-wider mb-2">🎒 Back Accessories</h3>
+            <div id="backs-grid" class="grid grid-cols-3 gap-2 mb-4"></div>
+
+            <h3 class="text-xs font-black text-indigo-300 uppercase tracking-wider mb-2">🌌 Hub Background (VIP Plus)</h3>
+            <div id="hub-bg-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3"></div>
+
+            <button id="btn-toggle-bloody" class="btn-bubble w-full py-2 rounded-xl border border-rose-500/40 bg-slate-900 text-xs font-extrabold text-rose-300">
+                🩸 Bloody Mode: OFF (VIP Plus)
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL: SHOP -->
+    <div id="modal-shop" class="hidden fixed inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-4 sm:p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-amber-300">🛒 Coin Shop</h2>
+                <button data-close="modal-shop" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <div id="shop-holiday-section" class="mb-4 p-3 rounded-2xl bg-gradient-to-br from-rose-950/60 via-slate-900/80 to-sky-950/60 border border-amber-400/40">
+                <h3 id="shop-holiday-title" class="text-xs font-black text-amber-300 uppercase tracking-wider mb-2">🎄 Holiday Event Shop</h3>
+                <div id="shop-holiday-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+            </div>
+            <h3 class="text-xs font-black text-sky-300 uppercase tracking-wider mb-2">🎨 Extra Suit Colors</h3>
+            <div id="shop-suits-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4"></div>
+            <h3 class="text-xs font-black text-fuchsia-300 uppercase tracking-wider mb-2">👀 Cute &amp; Fun Eyes</h3>
+            <div id="shop-eyes-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4"></div>
+            <h3 class="text-xs font-black text-amber-300 uppercase tracking-wider mb-2">🎩 More Hats</h3>
+            <div id="shop-hats-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4"></div>
+            <h3 class="text-xs font-black text-emerald-300 uppercase tracking-wider mb-2">🎒 More Back Accessories</h3>
+            <div id="shop-backs-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-2"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: SETTINGS -->
+    <div id="modal-settings" class="hidden fixed inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-md shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-white">⚙️ Match Settings</h2>
+                <button data-close="modal-settings" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Player Name</label>
+            <div class="flex gap-2 mb-3">
+                <input id="input-player-name" type="text" maxlength="16" value="StarPlayer" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white" />
+                <button id="btn-random-name" class="btn-bubble px-3 py-2 rounded-xl bg-sky-600 text-xs font-extrabold">🎲</button>
+            </div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Players: <span id="label-player-count" class="text-sky-300">8</span> (4–24)</label>
+            <input id="input-player-count" type="range" min="4" max="24" value="8" class="w-full mb-3 accent-sky-400" />
+            <label class="block text-xs font-bold text-slate-300 mb-1">AI Difficulty</label>
+            <select id="select-difficulty" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white mb-4">
+                <option value="easy">Easy</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Hard</option>
+            </select>
+            <button data-close="modal-settings" class="btn-bubble w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Save Settings</button>
+        </div>
+    </div>
+
+    <!-- MODAL: SERVERS -->
+    <div id="modal-servers" class="hidden fixed inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-emerald-300">🌐 Online Servers</h2>
+                <button data-close="modal-servers" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <!-- Official Server -->
+            <div class="p-3 rounded-2xl bg-emerald-950/50 border border-emerald-400/50 mb-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="font-extrabold text-sm text-white">⭐ First Server Ever</div>
+                        <div class="text-[11px] text-emerald-200">Official Game Server • ID: <span class="font-mono">001hi</span></div>
+                    </div>
+                    <button id="btn-join-official" class="btn-bubble px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Join</button>
+                </div>
+                <div id="official-options" class="hidden mt-3 pt-3 border-t border-emerald-400/30">
+                    <p class="text-xs font-bold text-emerald-200 mb-2">AI or Friends?</p>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <button id="btn-official-ai" class="btn-bubble py-2 rounded-xl bg-sky-500 text-slate-950 font-black text-xs">🤖 AI (Offline)</button>
+                        <button id="btn-official-friends" class="btn-bubble py-2 rounded-xl bg-indigo-500 text-white font-black text-xs">👥 Friends (Invite)</button>
+                    </div>
+                    <div id="official-mode-select" class="hidden grid grid-cols-3 gap-2 mt-2">
+                        <button data-mode="1v1" class="btn-official-mode btn-bubble py-2 rounded-xl bg-slate-800 border border-sky-400/50 text-xs font-extrabold">1 vs 1</button>
+                        <button data-mode="2v2_maze" class="btn-official-mode btn-bubble py-2 rounded-xl bg-slate-800 border border-amber-400/50 text-xs font-extrabold">2v2 Maze</button>
+                        <button data-mode="3v3" class="btn-official-mode btn-bubble py-2 rounded-xl bg-slate-800 border border-rose-400/50 text-xs font-extrabold">3 vs 3</button>
+                    </div>
+                </div>
+            </div>
+            <!-- Create Custom VIP Server -->
+            <div class="p-3 rounded-2xl bg-slate-900/80 border border-slate-700 mb-3">
+                <div class="text-xs font-extrabold text-amber-300 mb-2">Create VIP Server (Random Unique ID)</div>
+                <div class="flex gap-2">
+                    <select id="select-server-privacy" class="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold">
+                        <option value="Everyone">Everyone</option>
+                        <option value="Subscribers">Subscribers Only</option>
+                        <option value="ID Only">Server ID Only</option>
+                    </select>
+                    <button id="btn-create-server" class="btn-bubble px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">Create</button>
+                </div>
+            </div>
+            <div id="servers-list" class="flex flex-col gap-2"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: CLUBS -->
+    <div id="modal-clubs" class="hidden fixed inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-md shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-indigo-300">🛡️ Clubs (5 ⭐ to Create)</h2>
+                <button data-close="modal-clubs" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 mb-3">Join up to 2 clubs, create 1 as President (up to 2 Vice Presidents, badges, votes, and live chat).</p>
+            <div class="flex gap-2 mb-3">
+                <input id="input-club-name" type="text" placeholder="Club name..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold" />
+                <button id="btn-create-club" class="btn-bubble px-3 py-2 rounded-xl bg-indigo-500 text-white font-black text-xs">Create (5⭐)</button>
+            </div>
+            <div id="clubs-list" class="flex flex-col gap-2 text-xs"></div>
+            <div id="club-detail-panel" class="hidden mt-3 p-3 rounded-2xl bg-slate-900/90 border border-indigo-400/50 text-xs">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="font-extrabold text-indigo-300">🛡️ Manage Your Club</span>
+                    <button id="btn-close-club-detail" class="btn-bubble px-2 py-0.5 rounded-lg bg-slate-800 text-[10px] font-bold">Close</button>
+                </div>
+                <label class="block text-[10px] font-bold text-slate-400 mb-1">Club Name</label>
+                <div class="flex gap-2">
+                    <input id="input-edit-club-name" type="text" maxlength="24" class="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white" />
+                    <button id="btn-save-club-name" class="btn-bubble px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Save Name</button>
+                </div>
+                <!-- Club Chat -->
+                <div class="mt-3 pt-2.5 border-t border-indigo-400/30">
+                    <div class="text-[10px] font-bold text-indigo-300 mb-1.5">💬 Club Chat</div>
+                    <div id="club-chat-messages" class="max-h-32 overflow-y-auto flex flex-col gap-1.5 mb-2 pr-1"></div>
+                    <div class="flex gap-2">
+                        <input id="input-club-chat" type="text" maxlength="120" placeholder="Message club members..." class="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white" />
+                        <button id="btn-send-club-chat" class="btn-bubble px-3 py-1.5 rounded-xl bg-indigo-500 text-white font-black text-xs">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: REAL AMONG US TASK MINI-GAMES -->
+    <div id="modal-task" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-md shadow-2xl border border-sky-400/40">
+            <div class="flex items-center justify-between mb-3">
+                <h2 id="task-modal-title" class="font-game text-xl font-bold text-sky-300">🔧 Task</h2>
+                <button id="btn-close-task" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <div id="task-modal-body" class="min-h-[180px] flex flex-col justify-center"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: VIP UNLOCK -->
+    <div id="modal-vip" class="hidden fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-sm shadow-2xl border border-fuchsia-400/40 text-center">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="font-game text-xl font-bold text-fuchsia-300">💎 Upgrade to VIP Plus</h2>
+                <button data-close="modal-vip" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 mb-3">Enter your VIP unlock code below:</p>
+            <input id="input-vip-code" type="text" placeholder="Enter unlock code..." class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white text-center mb-3" />
+            <button id="btn-submit-vip-code" class="btn-bubble w-full py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white font-black text-xs shadow-lg">Unlock</button>
+        </div>
+    </div>
+
+    <!-- MODAL: EMERGENCY MEETING -->
+    <div id="modal-meeting" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-5 w-full max-w-md shadow-2xl border border-indigo-400/40">
+            <h2 class="font-game text-2xl font-bold text-rose-400 text-center mb-1">🚨 EMERGENCY MEETING</h2>
+            <p class="text-xs text-slate-300 text-center mb-3">Vote who to eject from the spaceship:</p>
+            <div id="meeting-votes-grid" class="grid grid-cols-2 gap-2 mb-3"></div>
+            <button id="btn-skip-vote" class="btn-bubble w-full py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-extrabold text-slate-200">Skip Vote</button>
+        </div>
+    </div>
+
+    <!-- MODAL: SUPPORT AI (READ-ONLY BUG SCANNER) -->
+    <div id="modal-support" class="hidden fixed inset-0 z-40 bg-slate-950/75 flex items-center justify-center p-3">
+        <div class="glass-panel rounded-3xl p-4 sm:p-5 w-full max-w-md shadow-2xl border border-cyan-400/40 flex flex-col max-h-[82vh]">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-game text-xl font-bold text-cyan-300">🤖 Support AI</h2>
+                <button data-close="modal-support" class="btn-bubble px-3 py-1 rounded-xl bg-slate-800 text-xs font-bold">✕</button>
+            </div>
+            <div id="support-chat" class="flex-1 min-h-[180px] max-h-[300px] overflow-y-auto flex flex-col gap-2 mb-3 text-xs pr-1">
+                <div class="p-2.5 rounded-xl bg-cyan-950/60 border border-cyan-400/30 text-cyan-100 mr-6">
+                    <strong>Support AI:</strong> Hi! Describe any bug or concern and I'll scan the game's code copy and report it here. (Read-only access: I cannot grant VIP or share codes.)
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <input id="input-support-msg" type="text" placeholder="Describe a bug or recommendation..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white" />
+                <button id="btn-send-support" class="btn-bubble px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SECRET_CODE = 'A.HUMA456';
+
+        const SUITS = [
+            { id: 'red', label: 'Red', hex: '#ef4444', num: 0xef4444 },
+            { id: 'blue', label: 'Blue', hex: '#3b82f6', num: 0x3b82f6 },
+            { id: 'green', label: 'Green', hex: '#22c55e', num: 0x22c55e },
+            { id: 'yellow', label: 'Yellow', hex: '#eab308', num: 0xeab308 },
+            { id: 'pink', label: 'Pink', hex: '#ec4899', num: 0xec4899 },
+            { id: 'orange', label: 'Orange', hex: '#f97316', num: 0xf97316 },
+            { id: 'purple', label: 'Purple', hex: '#a855f7', num: 0xa855f7 },
+            { id: 'cyan', label: 'Cyan', hex: '#06b6d4', num: 0x06b6d4 },
+            { id: 'teal', label: 'Teal', hex: '#14b8a6', num: 0x14b8a6 },
+            { id: 'coral', label: 'Coral', hex: '#fb7185', num: 0xfb7185 },
+            { id: 'white', label: 'White', hex: '#f8fafc', num: 0xf8fafc },
+            { id: 'black', label: 'Black', hex: '#334155', num: 0x334155 },
+            { id: 'rainbow', label: '🌈 Rainbow Pulse', hex: '#f472b6', num: 0xf472b6, vip: true },
+            { id: 'invisible', label: '👻 Invisible', hex: '#94a3b8', num: 0x94a3b8, vipPlus: true },
+            // Shop Suits
+            { id: 'mint', label: 'Mint', hex: '#6ee7b7', num: 0x6ee7b7, shopPrice: 60 },
+            { id: 'lavender', label: 'Lavender', hex: '#c4b5fd', num: 0xc4b5fd, shopPrice: 65 },
+            { id: 'magenta', label: 'Magenta', hex: '#e879f9', num: 0xe879f9, shopPrice: 70 },
+            { id: 'emerald', label: 'Emerald', hex: '#10b981', num: 0x10b981, shopPrice: 70 },
+            { id: 'midnight', label: 'Midnight', hex: '#312e81', num: 0x312e81, shopPrice: 80 },
+            { id: 'peach', label: 'Peach', hex: '#fdba74', num: 0xfdba74, shopPrice: 60 }
+        ];
+
+        const EYES = [
+            { id: 'classic', label: 'Classic', vipPlus: false },
+            { id: 'anime', label: 'Anime', vipPlus: true },
+            { id: 'angry', label: 'Angry', vipPlus: true },
+            { id: 'hearts', label: 'Hearts', vipPlus: true },
+            { id: 'laser', label: 'Laser', vipPlus: true },
+            // Shop Eyes
+            { id: 'cute', label: '✨ Cute', shopPrice: 70 },
+            { id: 'wink', label: '😉 Wink', shopPrice: 65 },
+            { id: 'sleepy', label: '😴 Sleepy', shopPrice: 60 },
+            { id: 'stars', label: '⭐ Star Eyes', shopPrice: 85 },
+            { id: 'happy', label: '😊 Happy', shopPrice: 60 }
+        ];
+
+        const HATS = [
+            { id: 'none', label: 'None', vip: false },
+            { id: 'halo', label: '😇 Halo', vip: true },
+            { id: 'crown', label: '👑 Crown', vip: true },
+            { id: 'tophat', label: '🎩 Top Hat', vip: true },
+            { id: 'horns', label: '😈 Horns', vip: true },
+            { id: 'beanie', label: '🧢 Beanie', vip: true },
+            // Shop Hats
+            { id: 'cowboy', label: '🤠 Cowboy', vip: false, shopPrice: 90 },
+            { id: 'wizard', label: '🧙 Wizard', vip: false, shopPrice: 110 },
+            { id: 'partyhat', label: '🎉 Party Hat', vip: false, shopPrice: 60 },
+            { id: 'chef', label: '👨‍🍳 Chef Hat', vip: false, shopPrice: 80 },
+            { id: 'viking', label: '🛡️ Viking', vip: false, shopPrice: 120 },
+            // Holiday Hats
+            { id: 'santahat', label: '🎅 Santa Hat', vip: false, shopPrice: 75, holiday: 'winter' },
+            { id: 'antlers', label: '🦌 Antlers', vip: false, shopPrice: 85, holiday: 'winter' },
+            { id: 'menorah', label: '🕎 Menorah', vip: false, shopPrice: 95, holiday: 'winter' },
+            { id: 'witchhat', label: '🧙‍♀️ Witch Hat', vip: false, shopPrice: 85, holiday: 'halloween' },
+            { id: 'bunnyears', label: '🐰 Bunny Ears', vip: false, shopPrice: 75, holiday: 'easter' }
+        ];
+
+        const BACKS = [
+            { id: 'none', label: 'None', vip: false },
+            { id: 'schoolbag', label: '🎒 School Bag', vip: true },
+            { id: 'angelwings', label: '🕊️ Angel Wings', vip: true },
+            { id: 'dragonwings', label: '🐉 Dragon Wings', vip: true },
+            { id: 'devilwings', label: '🦇 Devil Wings', vip: true },
+            { id: 'jetpack', label: '🚀 Jetpack', vip: true },
+            // Shop Backs
+            { id: 'cape', label: '🦸 Cape', vip: false, shopPrice: 100 },
+            { id: 'guitar', label: '🎸 Guitar', vip: false, shopPrice: 110 },
+            { id: 'fairywings', label: '🧚 Fairy Wings', vip: false, shopPrice: 120 },
+            { id: 'sharkfin', label: '🦈 Shark Fin', vip: false, shopPrice: 90 },
+            { id: 'balloon', label: '🎈 Balloon', vip: false, shopPrice: 70 },
+            // Holiday Backs
+            { id: 'giftbox', label: '🎁 Gift Box', vip: false, shopPrice: 80, holiday: 'winter' },
+            { id: 'candycane', label: '🍬 Candy Cane', vip: false, shopPrice: 70, holiday: 'winter' },
+            { id: 'dreidelpack', label: '✡️ Star Pack', vip: false, shopPrice: 80, holiday: 'winter' },
+            { id: 'pumpkinbag', label: '🎃 Pumpkin Bag', vip: false, shopPrice: 80, holiday: 'halloween' }
+        ];
+
+        const HUB_BGS = [
+            { id: 'hub-bg-space', label: 'Space' },
+            { id: 'hub-bg-nebula', label: 'Nebula' },
+            { id: 'hub-bg-lava', label: 'Lava' },
+            { id: 'hub-bg-aurora', label: 'Aurora' }
+        ];
+
+        const state = {
+            screen: 'lobby',
+            playerName: 'StarPlayer',
+            playerCount: 8,
+            difficulty: 'normal',
+            gameMode: 'normal',
+            coins: 500,
+            stars: 0,
+            isStarterVIP: false,
+            isVIP: false,
+            isVIPPlus: false,
+            selectedSuitId: 'red',
+            glassMode: false,
+            selectedEyeId: 'classic',
+            selectedHatId: 'none',
+            selectedBackId: 'none',
+            ownedSuits: [],
+            ownedEyes: [],
+            ownedHats: [],
+            ownedBacks: [],
+            hubBg: 'hub-bg-space',
+            bloodyMode: false,
+            clubs: [],
+            servers: [],
+            // Gameplay
+            role: 'crewmate',
+            timeLeft: 300,
+            tasksDone: 0,
+            tasksTotal: 3,
+            kills: 0,
+            invisTimer: 0,
+            lightsOutTimer: 0,
+            entities: [],
+            tasks: [],
+            walls: [],
+            framedId: null,
+            aiKillCooldown: 8
+        };
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            const txt = document.getElementById('toast-text');
+            if (!box || !txt) return;
+            txt.textContent = msg;
+            box.classList.remove('opacity-0');
+            box.classList.add('opacity-100');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.remove('opacity-100');
+                box.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        function getCurrentHoliday() {
+            const now = new Date();
+            const m = now.getMonth() + 1;
+            const d = now.getDate();
+            if (m === 12 || (m === 1 && d <= 6)) return { key: 'winter', title: '🎄 Christmas & 🕎 Hanukkah Shop', dateText: now.toLocaleDateString() };
+            if (m === 10) return { key: 'halloween', title: '🎃 Halloween Spooky Shop', dateText: now.toLocaleDateString() };
+            if (m === 2 && d <= 18) return { key: 'valentine', title: '💝 Valentine’s Day Shop', dateText: now.toLocaleDateString() };
+            if (m === 3 && d >= 10 && d <= 20) return { key: 'stpatrick', title: '☘️ St. Patrick’s Day Shop', dateText: now.toLocaleDateString() };
+            if (m === 4) return { key: 'easter', title: '🐰 Spring & Easter Shop', dateText: now.toLocaleDateString() };
+            if (m === 7 && d <= 10) return { key: 'july4', title: '🎆 4th of July Shop', dateText: now.toLocaleDateString() };
+            return { key: 'winter', title: '🎄 Christmas & 🕎 Hanukkah Shop', dateText: now.toLocaleDateString() };
+        }
+
+        function updateLobbyStats() {
+            document.getElementById('stat-coins').textContent = state.coins;
+            document.getElementById('stat-stars').textContent = state.stars;
+            document.getElementById('lobby-player-badge').textContent =
+                `${state.playerName} • ${state.isVIPPlus ? '💎 VIP Plus' : state.isVIP ? '👑 VIP' : state.isStarterVIP ? '⚡ Starter VIP' : 'Player'}`;
+            const lobby = document.getElementById('lobby-screen');
+            lobby.classList.remove('hub-bg-space', 'hub-bg-nebula', 'hub-bg-lava', 'hub-bg-aurora', 'bloody-vignette');
+            lobby.classList.add(state.hubBg);
+            if (state.bloodyMode) lobby.classList.add('bloody-vignette');
+        }
+
+        // Three.js Setup
+        const canvas = document.getElementById('game-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050816);
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+        dirLight.position.set(10, 18, 12);
+        scene.add(dirLight);
+
+        // Starfield
+        const starGeo = new THREE.BufferGeometry();
+        const starPos = new Float32Array(900 * 3);
+        for (let i = 0; i < 900 * 3; i++) starPos[i] = (Math.random() - 0.5) * 90;
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.22 }));
+        scene.add(starField);
+
+        const lobbyGroup = new THREE.Group();
+        const gameGroup = new THREE.Group();
+        gameGroup.visible = false;
+        scene.add(lobbyGroup);
+        scene.add(gameGroup);
+
+        // Glowing Pedestal
+        const ped = new THREE.Mesh(
+            new THREE.CylinderGeometry(2.1, 2.5, 0.45, 32),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0ea5e9, emissiveIntensity: 0.25, roughness: 0.3 })
+        );
+        ped.position.y = -0.25;
+        lobbyGroup.add(ped);
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(2.2, 0.06, 12, 48),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.0;
+        lobbyGroup.add(ring);
+
+        let lobbyChar = null;
+        let rainbowMats = [];
+
+        function createCrewmateMesh(colorHex, eyeStyle = 'classic', hatStyle = 'none', backStyle = 'none', isGlass = false, isInvis = false) {
+            const group = new THREE.Group();
+            const isRainbow = colorHex === 'rainbow';
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: isRainbow ? 0xff44aa : colorHex,
+                roughness: isGlass ? 0.1 : 0.38,
+                metalness: isGlass ? 0.2 : 0.08,
+                transparent: isGlass || isInvis,
+                opacity: isInvis ? 0.18 : isGlass ? 0.52 : 1
+            });
+            if (isRainbow) rainbowMats.push(baseMat);
+
+            // Classic Among Us proportions: stout rounded bean body
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.86, 1.15, 24), baseMat);
+            body.position.y = 1.42;
+            group.add(body);
+            const headTop = new THREE.Mesh(new THREE.SphereGeometry(0.84, 24, 18), baseMat);
+            headTop.scale.set(1.0, 0.92, 0.96);
+            headTop.position.y = 1.98;
+            group.add(headTop);
+            // Soft bottom torso roundness
+            const lowerBody = new THREE.Mesh(new THREE.SphereGeometry(0.84, 24, 14), baseMat);
+            lowerBody.scale.set(1.0, 0.42, 0.96);
+            lowerBody.position.y = 0.86;
+            group.add(lowerBody);
+
+            // Stout Stubby Legs with rounded bottoms
+            [-0.36, 0.36].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.62, 18), baseMat);
+                leg.position.set(lx, 0.46, 0);
+                group.add(leg);
+                const foot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), baseMat);
+                foot.scale.set(1.0, 0.55, 1.15);
+                foot.position.set(lx, 0.16, 0.04);
+                group.add(foot);
+            });
+
+            // Rounded Chunky Backpack
+            const pack = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.02, 0.46), baseMat);
+            pack.position.set(0, 1.46, -0.82);
+            group.add(pack);
+            const packTop = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.96, 14), baseMat);
+            packTop.rotation.z = Math.PI / 2;
+            packTop.position.set(0, 1.97, -0.82);
+            group.add(packTop);
+            const packBot = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.96, 14), baseMat);
+            packBot.rotation.z = Math.PI / 2;
+            packBot.position.set(0, 0.95, -0.82);
+            group.add(packBot);
+
+            // Visor outer dark bezel (classic Among Us look)
+            const visorBezel = new THREE.Mesh(
+                new THREE.SphereGeometry(0.64, 22, 16),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a })
+            );
+            visorBezel.scale.set(1.08, 0.66, 0.42);
+            visorBezel.position.set(0, 1.88, 0.65);
+            group.add(visorBezel);
+
+            // Glossy Cyan Visor
+            const visor = new THREE.Mesh(
+                new THREE.SphereGeometry(0.58, 22, 16),
+                new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.18, roughness: 0.1, metalness: 0.25 })
+            );
+            visor.scale.set(1.06, 0.62, 0.44);
+            visor.position.set(0, 1.88, 0.7);
+            group.add(visor);
+
+            // Visor Shine Highlight
+            const shine = new THREE.Mesh(
+                new THREE.SphereGeometry(0.19, 12, 10),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 })
+            );
+            shine.scale.set(1.5, 0.52, 0.25);
+            shine.position.set(-0.22, 2.02, 0.94);
+            group.add(shine);
+
+            // 3D Eye Styles on Visor
+            if (eyeStyle !== 'classic') {
+                const addDot = (x, y, c, sx = 0.08, sy = 0.08) => {
+                    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 10), new THREE.MeshBasicMaterial({ color: c }));
+                    m.scale.set(sx, sy, 0.05);
+                    m.position.set(x, y, 0.89);
+                    group.add(m);
+                };
+                if (eyeStyle === 'anime' || eyeStyle === 'cute') {
+                    addDot(-0.2, 1.92, 0x0f172a, 0.1, 0.13);
+                    addDot(0.2, 1.92, 0x0f172a, 0.1, 0.13);
+                    addDot(-0.22, 1.96, 0xffffff, 0.04, 0.04);
+                    addDot(0.18, 1.96, 0xffffff, 0.04, 0.04);
+                } else if (eyeStyle === 'angry') {
+                    const barMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+                    [-0.2, 0.2].forEach((ex, i) => {
+                        const b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.05), barMat);
+                        b.position.set(ex, 1.94, 0.89);
+                        b.rotation.z = i === 0 ? -0.35 : 0.35;
+                        group.add(b);
+                    });
+                } else if (eyeStyle === 'hearts') {
+                    addDot(-0.2, 1.92, 0xf43f5e, 0.11, 0.11);
+                    addDot(0.2, 1.92, 0xf43f5e, 0.11, 0.11);
+                } else if (eyeStyle === 'laser') {
+                    const l = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.09, 0.06), new THREE.MeshBasicMaterial({ color: 0xff0055 }));
+                    l.position.set(0, 1.92, 0.9);
+                    group.add(l);
+                } else if (eyeStyle === 'wink') {
+                    addDot(-0.2, 1.92, 0x0f172a, 0.1, 0.12);
+                    addDot(0.2, 1.92, 0x0f172a, 0.12, 0.035);
+                } else if (eyeStyle === 'sleepy') {
+                    addDot(-0.2, 1.9, 0x0f172a, 0.12, 0.035);
+                    addDot(0.2, 1.9, 0x0f172a, 0.12, 0.035);
+                } else if (eyeStyle === 'stars') {
+                    addDot(-0.2, 1.92, 0xfde047, 0.11, 0.11);
+                    addDot(0.2, 1.92, 0xfde047, 0.11, 0.11);
+                } else if (eyeStyle === 'happy') {
+                    addDot(-0.2, 1.95, 0x0f172a, 0.09, 0.06);
+                    addDot(0.2, 1.95, 0x0f172a, 0.09, 0.06);
+                }
+            }
+
+            // 3D Hats & Halos
+            if (hatStyle === 'halo') {
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 10, 28), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                halo.rotation.x = Math.PI / 2;
+                halo.position.set(0, 3.05, 0);
+                group.add(halo);
+            } else if (hatStyle === 'crown') {
+                const gold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
+                const band = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.44, 0.34, 16), gold);
+                band.position.set(0, 2.75, 0);
+                group.add(band);
+            } else if (hatStyle === 'tophat') {
+                const bk = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 20), bk);
+                brim.position.set(0, 2.68, 0);
+                group.add(brim);
+                const top = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.72, 18), bk);
+                top.position.set(0, 3.06, 0);
+                group.add(top);
+            } else if (hatStyle === 'horns') {
+                const red = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+                [-0.36, 0.36].forEach((hx, i) => {
+                    const h = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 10), red);
+                    h.position.set(hx, 2.86, 0);
+                    h.rotation.z = i === 0 ? 0.35 : -0.35;
+                    group.add(h);
+                });
+            } else if (hatStyle === 'beanie') {
+                const beanieMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.85 });
+                const cap = new THREE.Mesh(new THREE.SphereGeometry(0.66, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), beanieMat);
+                cap.position.set(0, 2.18, 0);
+                group.add(cap);
+                const pom = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+                pom.position.set(0, 2.88, 0);
+                group.add(pom);
+            } else if (hatStyle === 'cowboy') {
+                const brown = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 22), brown);
+                brim.position.set(0, 2.6, 0); group.add(brim);
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.48, 18), brown);
+                crown.position.set(0, 2.86, 0); group.add(crown);
+            } else if (hatStyle === 'wizard') {
+                const wiz = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.5 });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.07, 20), wiz);
+                brim.position.set(0, 2.6, 0); group.add(brim);
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.05, 16), wiz);
+                cone.position.set(0, 3.12, 0); group.add(cone);
+            } else if (hatStyle === 'partyhat') {
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.85, 16), new THREE.MeshStandardMaterial({ color: 0xec4899 }));
+                cone.position.set(0, 2.95, 0); group.add(cone);
+                const pom = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                pom.position.set(0, 3.4, 0); group.add(pom);
+            } else if (hatStyle === 'chef') {
+                const w = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+                const band = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.46, 0.28, 16), w);
+                band.position.set(0, 2.68, 0); group.add(band);
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(0.54, 16, 12), w);
+                puff.scale.set(1, 0.72, 1); puff.position.set(0, 3.0, 0); group.add(puff);
+            } else if (hatStyle === 'viking') {
+                const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 });
+                const helm = new THREE.Mesh(new THREE.SphereGeometry(0.65, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), steel);
+                helm.position.set(0, 2.38, 0); group.add(helm);
+                [-0.62, 0.62].forEach((hx, i) => {
+                    const h = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+                    h.position.set(hx, 2.78, 0); h.rotation.z = i === 0 ? 0.9 : -0.9; group.add(h);
+                });
+            } else if (hatStyle === 'santahat') {
+                const red = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+                const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+                const trim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.12, 10, 24), white);
+                trim.rotation.x = Math.PI / 2; trim.position.set(0, 2.62, 0); group.add(trim);
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 16), red);
+                cone.position.set(0, 3.02, -0.05); cone.rotation.x = -0.22; group.add(cone);
+                const pom = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), white);
+                pom.position.set(0, 3.42, -0.24); group.add(pom);
+            } else if (hatStyle === 'antlers') {
+                const br = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+                [-0.4, 0.4].forEach((ax, i) => {
+                    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.72, 8), br);
+                    stem.position.set(ax, 2.86, 0); stem.rotation.z = i === 0 ? 0.38 : -0.38; group.add(stem);
+                });
+            } else if (hatStyle === 'menorah') {
+                const gold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.75, roughness: 0.25 });
+                const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), gold);
+                bar.position.set(0, 2.82, 0); group.add(bar);
+                const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+                [-0.45, -0.22, 0, 0.22, 0.45].forEach(cx => {
+                    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.28, 8), gold);
+                    c.position.set(cx, 2.98, 0); group.add(c);
+                    const f = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), flameMat);
+                    f.position.set(cx, 3.16, 0); group.add(f);
+                });
+            } else if (hatStyle === 'witchhat') {
+                const bk = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.6 });
+                const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.07, 20), bk);
+                brim.position.set(0, 2.6, 0); group.add(brim);
+                const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.95, 16), bk);
+                cone.position.set(0, 3.08, 0); group.add(cone);
+            } else if (hatStyle === 'bunnyears') {
+                const w = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+                [-0.25, 0.25].forEach(ex => {
+                    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.85, 10), w);
+                    ear.position.set(ex, 3.0, 0); group.add(ear);
+                });
+            }
+
+            // 3D Back Accessories
+            if (backStyle === 'schoolbag') {
+                const bag = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 0.45), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+                bag.position.set(0, 1.4, -1.1); group.add(bag);
+            } else if (backStyle === 'angelwings') {
+                const wMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+                [-1, 1].forEach(side => {
+                    const w = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 0.12), wMat);
+                    w.position.set(side * 0.95, 1.75, -0.92); w.rotation.z = side * 0.28; group.add(w);
+                });
+            } else if (backStyle === 'dragonwings') {
+                const dMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 });
+                [-1, 1].forEach(side => {
+                    const w = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.85, 0.12), dMat);
+                    w.position.set(side * 1.0, 1.75, -0.95); w.rotation.z = side * 0.35; group.add(w);
+                });
+            } else if (backStyle === 'devilwings') {
+                const dvMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b });
+                [-1, 1].forEach(side => {
+                    const w = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.12), dvMat);
+                    w.position.set(side * 0.95, 1.72, -0.95); w.rotation.z = side * 0.32; group.add(w);
+                });
+            } else if (backStyle === 'jetpack') {
+                const jpMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.25 });
+                [-0.28, 0.28].forEach(jx => {
+                    const thr = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.95, 14), jpMat);
+                    thr.position.set(jx, 1.25, -1.02); group.add(thr);
+                    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 10), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+                    flame.rotation.x = Math.PI; flame.position.set(jx, 0.62, -1.02); group.add(flame);
+                });
+            } else if (backStyle === 'cape') {
+                const cape = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 0.08), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 }));
+                cape.position.set(0, 1.15, -0.98); cape.rotation.x = 0.15; group.add(cape);
+            } else if (backStyle === 'guitar') {
+                const g = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.25, 0.16), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 }));
+                g.position.set(0, 1.35, -1.02); g.rotation.z = 0.55; group.add(g);
+            } else if (backStyle === 'fairywings') {
+                const fMat = new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 0.65 });
+                [-1, 1].forEach(side => {
+                    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), fMat);
+                    wing.scale.set(1.2, 0.85, 0.12); wing.position.set(side * 0.92, 1.62, -0.92); group.add(wing);
+                });
+            } else if (backStyle === 'sharkfin') {
+                const fin = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 4), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+                fin.position.set(0, 1.52, -1.08); fin.rotation.x = -0.35; group.add(fin);
+            } else if (backStyle === 'balloon') {
+                const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 14), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 }));
+                b.position.set(0.55, 2.75, -0.85); group.add(b);
+            } else if (backStyle === 'giftbox') {
+                const box = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.55), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+                box.position.set(0, 1.25, -1.08); group.add(box);
+                const rib = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.96, 0.59), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+                rib.position.set(0, 1.25, -1.08); group.add(rib);
+            } else if (backStyle === 'candycane') {
+                const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.55, 10), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+                cane.position.set(0, 1.48, -1.05); cane.rotation.z = 0.45; group.add(cane);
+            } else if (backStyle === 'dreidelpack') {
+                const blue = new THREE.MeshStandardMaterial({ color: 0x2563eb });
+                const pack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.4), blue);
+                pack.position.set(0, 1.25, -1.05); group.add(pack);
+                const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+                star.position.set(0, 1.25, -1.3); group.add(star);
+            } else if (backStyle === 'pumpkinbag') {
+                const p = new THREE.Mesh(new THREE.SphereGeometry(0.48, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+                p.position.set(0, 1.22, -1.1); group.add(p);
+            }
+
+            return group;
+        }
+
+        function rebuildLobbyCharacter() {
+            rainbowMats = [];
+            if (lobbyChar) lobbyGroup.remove(lobbyChar);
+            const suit = SUITS.find(s => s.id === state.selectedSuitId) || SUITS[0];
+            const colorArg = suit.id === 'rainbow' ? 'rainbow' : suit.num;
+            lobbyChar = createCrewmateMesh(
+                colorArg,
+                state.selectedEyeId,
+                state.selectedHatId,
+                state.selectedBackId,
+                state.glassMode && (state.isStarterVIP || state.isVIP || state.isVIPPlus),
+                suit.id === 'invisible'
+            );
+            lobbyChar.rotation.y = 0.25;
+            lobbyGroup.add(lobbyChar);
+        }
+
+        // Wardrobe & Shop Renderers
+        function renderWardrobe() {
+            const suitsGrid = document.getElementById('suits-grid');
+            suitsGrid.innerHTML = '';
+            SUITS.forEach(s => {
+                const lockedShop = s.shopPrice && !state.ownedSuits.includes(s.id);
+                const lockedVip = s.vip && !(state.isVIP || state.isVIPPlus);
+                const lockedVipPlus = s.vipPlus && !state.isVIPPlus;
+                const locked = lockedShop || lockedVip || lockedVipPlus;
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2 rounded-xl border text-[11px] font-black ${state.selectedSuitId === s.id ? 'border-white bg-white/15' : 'border-slate-700 bg-slate-900/75'}`;
+                btn.style.color = s.hex;
+                btn.textContent = locked ? (lockedShop ? `🪙 ${s.label}` : `🔒 ${s.label}`) : s.label;
+                btn.onclick = () => {
+                    if (lockedShop) { showToast(`Buy ${s.label} in the 🛒 Shop!`); return; }
+                    if (lockedVip) { showToast('Upgrade to VIP to unlock Rainbow Pulse!'); return; }
+                    if (lockedVipPlus) { showToast('Upgrade to VIP Plus to unlock Invisible Suit!'); return; }
+                    state.selectedSuitId = s.id;
+                    renderWardrobe();
+                    rebuildLobbyCharacter();
+                    showToast(`Equipped ${s.label} suit`);
+                };
+                suitsGrid.appendChild(btn);
+            });
+
+            const glassBtn = document.getElementById('btn-toggle-glass');
+            glassBtn.textContent = `🧊 Glass Mode: ${state.glassMode ? 'ON' : 'OFF'} (Starter VIP)`;
+            glassBtn.className = `btn-bubble px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${state.glassMode ? 'border-sky-300 bg-sky-500/30 text-white' : 'border-sky-400/50 bg-slate-900 text-sky-200'}`;
+
+            const eyesGrid = document.getElementById('eyes-grid');
+            eyesGrid.innerHTML = '';
+            EYES.forEach(e => {
+                const lockedShop = e.shopPrice && !state.ownedEyes.includes(e.id);
+                const lockedVip = e.vipPlus && !state.isVIPPlus;
+                const locked = lockedShop || lockedVip;
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2 rounded-xl border text-[11px] font-bold ${state.selectedEyeId === e.id ? 'border-fuchsia-400 bg-fuchsia-500/20 text-white' : 'border-slate-700 bg-slate-900/75 text-slate-300'}`;
+                btn.textContent = locked ? (lockedShop ? `🪙 ${e.label}` : `🔒 ${e.label}`) : e.label;
+                btn.onclick = () => {
+                    if (lockedShop) { showToast(`Buy ${e.label} in the 🛒 Shop!`); return; }
+                    if (lockedVip) { showToast('Upgrade to VIP Plus for VIP Eyes!'); return; }
+                    state.selectedEyeId = e.id;
+                    renderWardrobe();
+                    rebuildLobbyCharacter();
+                    showToast(`Equipped ${e.label} eyes`);
+                };
+                eyesGrid.appendChild(btn);
+            });
+
+            const hatsGrid = document.getElementById('hats-grid');
+            hatsGrid.innerHTML = '';
+            HATS.forEach(h => {
+                const lockedVip = h.vip && !(state.isVIP || state.isVIPPlus);
+                const lockedShop = h.shopPrice && !state.ownedHats.includes(h.id);
+                const locked = lockedVip || lockedShop;
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2 rounded-xl border text-[11px] font-bold ${state.selectedHatId === h.id ? 'border-amber-400 bg-amber-500/20 text-white' : 'border-slate-700 bg-slate-900/70 text-slate-300'}`;
+                btn.textContent = locked ? (lockedShop ? `🪙 ${h.label}` : `🔒 ${h.label}`) : h.label;
+                btn.onclick = () => {
+                    if (lockedShop) { showToast(`Buy ${h.label} in the 🛒 Shop for ${h.shopPrice} Coins!`); return; }
+                    if (lockedVip) { showToast('Upgrade to VIP to unlock VIP Hats & Halos!'); return; }
+                    state.selectedHatId = h.id;
+                    renderWardrobe();
+                    rebuildLobbyCharacter();
+                    showToast(`Equipped ${h.label}`);
+                };
+                hatsGrid.appendChild(btn);
+            });
+
+            const backsGrid = document.getElementById('backs-grid');
+            backsGrid.innerHTML = '';
+            BACKS.forEach(b => {
+                const lockedVip = b.vip && !(state.isVIP || state.isVIPPlus);
+                const lockedShop = b.shopPrice && !state.ownedBacks.includes(b.id);
+                const locked = lockedVip || lockedShop;
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2 rounded-xl border text-[11px] font-bold ${state.selectedBackId === b.id ? 'border-emerald-400 bg-emerald-500/20 text-white' : 'border-slate-700 bg-slate-900/70 text-slate-300'}`;
+                btn.textContent = locked ? (lockedShop ? `🪙 ${b.label}` : `🔒 ${b.label}`) : b.label;
+                btn.onclick = () => {
+                    if (lockedShop) { showToast(`Buy ${b.label} in the 🛒 Shop for ${b.shopPrice} Coins!`); return; }
+                    if (lockedVip) { showToast('Upgrade to VIP to unlock VIP Back Accessories!'); return; }
+                    state.selectedBackId = b.id;
+                    renderWardrobe();
+                    rebuildLobbyCharacter();
+                    showToast(`Equipped ${b.label}`);
+                };
+                backsGrid.appendChild(btn);
+            });
+
+            const bgGrid = document.getElementById('hub-bg-grid');
+            bgGrid.innerHTML = '';
+            HUB_BGS.forEach(bg => {
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2 rounded-xl border text-[11px] font-bold ${state.hubBg === bg.id ? 'border-indigo-400 bg-indigo-500/25 text-white' : 'border-slate-700 bg-slate-900/70 text-slate-300'}`;
+                btn.textContent = state.isVIPPlus ? bg.label : `🔒 ${bg.label}`;
+                btn.onclick = () => {
+                    if (!state.isVIPPlus) { showToast('Upgrade to VIP Plus for Hub Backgrounds!'); return; }
+                    state.hubBg = bg.id;
+                    updateLobbyStats();
+                    renderWardrobe();
+                };
+                bgGrid.appendChild(btn);
+            });
+
+            const bloodBtn = document.getElementById('btn-toggle-bloody');
+            bloodBtn.textContent = `🩸 Bloody Mode: ${state.bloodyMode ? 'ON' : 'OFF'} (VIP Plus)`;
+        }
+
+        function renderShop() {
+            const sg = document.getElementById('shop-suits-grid');
+            const eg = document.getElementById('shop-eyes-grid');
+            const hg = document.getElementById('shop-hats-grid');
+            const bg = document.getElementById('shop-backs-grid');
+            const holGrid = document.getElementById('shop-holiday-grid');
+            const holTitle = document.getElementById('shop-holiday-title');
+
+            const holiday = getCurrentHoliday();
+            holTitle.textContent = `${holiday.title} • ${holiday.dateText}`;
+            holGrid.innerHTML = '';
+            const holItems = [
+                ...HATS.filter(h => h.holiday === holiday.key).map(h => ({ ...h, kind: 'hat' })),
+                ...BACKS.filter(b => b.holiday === holiday.key).map(b => ({ ...b, kind: 'back' }))
+            ];
+            holItems.forEach(item => {
+                const ownedArr = item.kind === 'hat' ? state.ownedHats : state.ownedBacks;
+                const owned = ownedArr.includes(item.id);
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2.5 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-0.5 ${owned ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-amber-400/40 bg-slate-900/80 text-amber-100'}`;
+                btn.innerHTML = `<span>${item.label}</span><span class="text-[10px] ${owned ? 'text-emerald-300' : 'text-amber-300'}">${owned ? 'OWNED ✓' : `🪙 ${item.shopPrice}`}</span>`;
+                btn.onclick = () => {
+                    if (owned) { showToast(`Already owned! Equip ${item.label} in 🎨 Wardrobe.`); return; }
+                    if (state.coins < item.shopPrice) { showToast(`Need ${item.shopPrice} Coins!`); return; }
+                    state.coins -= item.shopPrice;
+                    ownedArr.push(item.id);
+                    updateLobbyStats(); renderShop(); renderWardrobe();
+                    showToast(`Bought ${item.label}! Equip it in 🎨 Wardrobe.`);
+                };
+                holGrid.appendChild(btn);
+            });
+
+            sg.innerHTML = '';
+            SUITS.filter(s => s.shopPrice).forEach(s => {
+                const owned = state.ownedSuits.includes(s.id);
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2.5 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-0.5 ${owned ? 'border-emerald-400/50 bg-emerald-500/15' : 'border-slate-700 bg-slate-900/80'}`;
+                btn.innerHTML = `<span style="color:${s.hex}">${s.label}</span><span class="text-[10px] ${owned ? 'text-emerald-300' : 'text-amber-300'}">${owned ? 'OWNED ✓' : `🪙 ${s.shopPrice}`}</span>`;
+                btn.onclick = () => {
+                    if (owned) { showToast(`Already owned! Equip ${s.label} in 🎨 Wardrobe.`); return; }
+                    if (state.coins < s.shopPrice) { showToast(`Need ${s.shopPrice} Coins!`); return; }
+                    state.coins -= s.shopPrice;
+                    state.ownedSuits.push(s.id);
+                    updateLobbyStats(); renderShop(); renderWardrobe();
+                    showToast(`Bought ${s.label} suit!`);
+                };
+                sg.appendChild(btn);
+            });
+
+            eg.innerHTML = '';
+            EYES.filter(e => e.shopPrice).forEach(e => {
+                const owned = state.ownedEyes.includes(e.id);
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2.5 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-0.5 ${owned ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-slate-700 bg-slate-900/80 text-slate-200'}`;
+                btn.innerHTML = `<span>${e.label}</span><span class="text-[10px] ${owned ? 'text-emerald-300' : 'text-amber-300'}">${owned ? 'OWNED ✓' : `🪙 ${e.shopPrice}`}</span>`;
+                btn.onclick = () => {
+                    if (owned) { showToast(`Already owned! Equip ${e.label} in 🎨 Wardrobe.`); return; }
+                    if (state.coins < e.shopPrice) { showToast(`Need ${e.shopPrice} Coins!`); return; }
+                    state.coins -= e.shopPrice;
+                    state.ownedEyes.push(e.id);
+                    updateLobbyStats(); renderShop(); renderWardrobe();
+                    showToast(`Bought ${e.label} eyes!`);
+                };
+                eg.appendChild(btn);
+            });
+
+            hg.innerHTML = '';
+            HATS.filter(h => h.shopPrice && !h.holiday).forEach(h => {
+                const owned = state.ownedHats.includes(h.id);
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2.5 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-0.5 ${owned ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-slate-700 bg-slate-900/80 text-slate-200'}`;
+                btn.innerHTML = `<span>${h.label}</span><span class="text-[10px] ${owned ? 'text-emerald-300' : 'text-amber-300'}">${owned ? 'OWNED ✓' : `🪙 ${h.shopPrice}`}</span>`;
+                btn.onclick = () => {
+                    if (owned) { showToast(`Already owned! Equip ${h.label} in 🎨 Wardrobe.`); return; }
+                    if (state.coins < h.shopPrice) { showToast(`Need ${h.shopPrice} Coins!`); return; }
+                    state.coins -= h.shopPrice;
+                    state.ownedHats.push(h.id);
+                    updateLobbyStats(); renderShop(); renderWardrobe();
+                    showToast(`Bought ${h.label}!`);
+                };
+                hg.appendChild(btn);
+            });
+
+            bg.innerHTML = '';
+            BACKS.filter(b => b.shopPrice && !b.holiday).forEach(b => {
+                const owned = state.ownedBacks.includes(b.id);
+                const btn = document.createElement('button');
+                btn.className = `btn-bubble p-2.5 rounded-xl border text-xs font-extrabold flex flex-col items-center gap-0.5 ${owned ? 'border-emerald-400/50 bg-emerald-500/15 text-white' : 'border-slate-700 bg-slate-900/80 text-slate-200'}`;
+                btn.innerHTML = `<span>${b.label}</span><span class="text-[10px] ${owned ? 'text-emerald-300' : 'text-amber-300'}">${owned ? 'OWNED ✓' : `🪙 ${b.shopPrice}`}</span>`;
+                btn.onclick = () => {
+                    if (owned) { showToast(`Already owned! Equip ${b.label} in 🎨 Wardrobe.`); return; }
+                    if (state.coins < b.shopPrice) { showToast(`Need ${b.shopPrice} Coins!`); return; }
+                    state.coins -= b.shopPrice;
+                    state.ownedBacks.push(b.id);
+                    updateLobbyStats(); renderShop(); renderWardrobe();
+                    showToast(`Bought ${b.label}!`);
+                };
+                bg.appendChild(btn);
+            });
+        }
+
+        function randomServerId() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let out = '';
+            for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+            return out;
+        }
+
+        function renderServers() {
+            const list = document.getElementById('servers-list');
+            if (!list) return;
+            if (state.servers.length === 0) {
+                list.innerHTML = '<div class="text-slate-400 text-center text-xs py-2">No custom servers yet. Create one above!</div>';
+                return;
+            }
+            list.innerHTML = '';
+            state.servers.forEach(s => {
+                const row = document.createElement('div');
+                row.className = 'p-2.5 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-between text-xs';
+                row.innerHTML = `<div><strong>${s.owner}'s Server</strong><div class="text-[10px] text-amber-300 font-mono">ID: ${s.id} • ${s.privacy}</div></div><button class="btn-bubble px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px]">Join</button>`;
+                row.querySelector('button').onclick = () => {
+                    document.getElementById('modal-servers').classList.add('hidden');
+                    startMatch('normal');
+                };
+                list.appendChild(row);
+            });
+        }
+
+        function renderClubChat(club) {
+            const box = document.getElementById('club-chat-messages');
+            if (!box || !club) return;
+            if (!club.messages) club.messages = [];
+            box.innerHTML = '';
+            if (club.messages.length === 0) {
+                box.innerHTML = '<div class="text-[10px] text-slate-400 text-center py-2">No messages yet. Say hi to your club!</div>';
+                return;
+            }
+            club.messages.forEach(m => {
+                const msg = document.createElement('div');
+                msg.className = 'px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-[11px] text-slate-100';
+                const author = document.createElement('span');
+                author.className = 'font-extrabold text-indigo-300 mr-1';
+                author.textContent = `${m.sender}:`;
+                msg.appendChild(author);
+                msg.appendChild(document.createTextNode(m.text));
+                box.appendChild(msg);
+            });
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function sendClubChatMessage() {
+            const detail = document.getElementById('club-detail-panel');
+            const idx = parseInt(detail.dataset.clubIndex || '0', 10);
+            const club = state.clubs[idx];
+            const input = document.getElementById('input-club-chat');
+            const text = input.value.trim();
+            if (!club || !text) return;
+            if (!club.messages) club.messages = [];
+            club.messages.push({ sender: state.playerName, text });
+            input.value = '';
+            renderClubChat(club);
+        }
+
+        function renderClubs() {
+            const list = document.getElementById('clubs-list');
+            const detail = document.getElementById('club-detail-panel');
+            if (state.clubs.length === 0) {
+                list.innerHTML = '<div class="text-slate-400 text-center py-2">No clubs created yet. Earn 5 ⭐ to create one!</div>';
+                detail.classList.add('hidden');
+                return;
+            }
+            list.innerHTML = '';
+            state.clubs.forEach((c, idx) => {
+                const row = document.createElement('div');
+                row.className = 'p-2.5 rounded-xl bg-slate-900/80 border border-indigo-400/40 flex items-center justify-between gap-2';
+                row.innerHTML = `<div><strong>${c.name}</strong> <span class="text-slate-400">(President)</span><div class="text-[10px] text-indigo-300 font-mono">ID: ${c.id}</div></div><button class="btn-bubble px-3 py-1 rounded-lg bg-indigo-500 text-white font-bold text-[11px]">Open</button>`;
+                row.querySelector('button').onclick = () => {
+                    document.getElementById('input-edit-club-name').value = c.name;
+                    detail.dataset.clubIndex = String(idx);
+                    detail.classList.remove('hidden');
+                    renderClubChat(c);
+                };
+                list.appendChild(row);
+            });
+        }
+
+        // Gameplay
+        function startMatch(mode = 'normal') {
+            state.gameMode = mode;
+            state.screen = 'playing';
+            state.timeLeft = 300;
+            state.tasksDone = 0;
+            state.tasksTotal = 3;
+            state.kills = 0;
+            state.invisTimer = 0;
+            state.lightsOutTimer = 0;
+            state.entities = [];
+            state.tasks = [];
+            state.walls = [];
+            state.framedId = null;
+            state.aiKillCooldown = 8;
+            while (gameGroup.children.length > 0) gameGroup.remove(gameGroup.children[0]);
+
+            // Floor
+            const floorSize = mode === '2v2_maze' ? 32 : 84;
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(floorSize, floorSize),
+                new THREE.MeshStandardMaterial({ color: mode === '2v2_maze' ? 0x1e293b : 0x0f172a, roughness: 0.85 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            gameGroup.add(floor);
+
+            // Grid helper
+            const grid = new THREE.GridHelper(floorSize, mode === '2v2_maze' ? 16 : 32, 0x38bdf8, 0x1e293b);
+            grid.position.y = 0.02;
+            gameGroup.add(grid);
+
+            // Walls for 2v2 Maze or Full Among Us-style Spaceship Map
+            if (mode === '2v2_maze') {
+                const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+                const wallDefs = [
+                    [0, -6, 12, 1.2], [0, 6, 12, 1.2],
+                    [-7, 0, 1.2, 10], [7, 0, 1.2, 10],
+                    [0, 0, 4, 4]
+                ];
+                wallDefs.forEach(([x, z, w, d]) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), wallMat);
+                    m.position.set(x, 1.6, z);
+                    gameGroup.add(m);
+                    state.walls.push({ x, z, w, d });
+                });
+            } else {
+                const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 });
+                const borderMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+                const shipWalls = [
+                    // Outer ship hull
+                    [0, -42, 84, 1.8], [0, 42, 84, 1.8],
+                    [-42, 0, 1.8, 84], [42, 0, 1.8, 84],
+                    // Cafeteria walls with 4 wide doorways
+                    [-11, -13, 12, 1.2], [11, -13, 12, 1.2],
+                    [-11, 13, 12, 1.2], [11, 13, 12, 1.2],
+                    [-17, -7, 1.2, 12], [-17, 7, 1.2, 12],
+                    [17, -7, 1.2, 12], [17, 7, 1.2, 12],
+                    // Electrical / Admin / MedBay / Reactor dividers
+                    [-29, -18, 14, 1.2], [29, -18, 14, 1.2],
+                    [-29, 18, 14, 1.2], [29, 18, 14, 1.2]
+                ];
+                shipWalls.forEach(([x, z, w, d], i) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.4, d), i < 4 ? borderMat : wallMat);
+                    m.position.set(x, 1.7, z);
+                    gameGroup.add(m);
+                    state.walls.push({ x, z, w, d });
+                });
+
+                // Central Cafeteria Emergency Meeting Table + Red Button
+                const table = new THREE.Mesh(
+                    new THREE.CylinderGeometry(3.2, 3.5, 1.1, 24),
+                    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45 })
+                );
+                table.position.set(0, 0.55, 0);
+                gameGroup.add(table);
+                const redBtn = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.65, 0.72, 0.35, 18),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.55 })
+                );
+                redBtn.position.set(0, 1.25, 0);
+                gameGroup.add(redBtn);
+            }
+
+            // Determine Role
+            if (mode === '2v2_maze') {
+                state.role = 'team_blue';
+            } else {
+                const impChance = state.isVIPPlus || state.isVIP ? 0.9 : state.isStarterVIP ? 0.3 : 0.25;
+                state.role = Math.random() < impChance ? 'impostor' : 'crewmate';
+            }
+
+            const total = mode === '1v1' ? 2 : mode === '2v2_maze' ? 4 : mode === '3v3' ? 6 : state.playerCount;
+
+            // Player
+            const pSuit = SUITS.find(s => s.id === state.selectedSuitId) || SUITS[0];
+            const pMesh = createCrewmateMesh(
+                pSuit.id === 'rainbow' ? 'rainbow' : pSuit.num,
+                state.selectedEyeId,
+                state.selectedHatId,
+                state.selectedBackId,
+                state.glassMode && (state.isStarterVIP || state.isVIP || state.isVIPPlus),
+                pSuit.id === 'invisible'
+            );
+            pMesh.position.set(mode === '2v2_maze' ? -10 : 0, 0, mode === '2v2_maze' ? 0 : 7);
+            gameGroup.add(pMesh);
+            state.entities.push({
+                id: 'player', name: state.playerName, mesh: pMesh, alive: true, isPlayer: true,
+                role: state.role, vx: 0, vz: 0
+            });
+
+            // Bots
+            for (let i = 1; i < total; i++) {
+                const suit = SUITS[i % 10];
+                const botMesh = createCrewmateMesh(suit.num, 'classic', 'none', 'none', false, false);
+                const angle = (i / total) * Math.PI * 2;
+                const rx = mode === '2v2_maze' ? (i === 1 ? -10 : 10) : Math.cos(angle) * 24;
+                const rz = mode === '2v2_maze' ? (i % 2 === 0 ? -4 : 4) : Math.sin(angle) * 24;
+                botMesh.position.set(rx, 0, rz);
+                gameGroup.add(botMesh);
+                const botRole = mode === '2v2_maze'
+                    ? (i === 1 ? 'team_blue' : 'team_red')
+                    : (state.role !== 'impostor' && i === 1 ? 'impostor' : 'crewmate');
+                state.entities.push({
+                    id: `bot_${i}`, name: `Bot ${i}`, mesh: botMesh, alive: true, isPlayer: false,
+                    role: botRole, dirX: (Math.random()-0.5), dirZ: (Math.random()-0.5)
+                });
+            }
+
+            // Task Stations
+            if (mode !== '2v2_maze') {
+                const taskCoords = [[-28, -28], [28, -28], [0, 30]];
+                taskCoords.forEach(([x, z], idx) => {
+                    const pad = new THREE.Mesh(
+                        new THREE.CylinderGeometry(1.1, 1.1, 0.25, 20),
+                        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6 })
+                    );
+                    pad.position.set(x, 0.12, z);
+                    gameGroup.add(pad);
+                    state.tasks.push({ id: idx, x, z, done: false, mesh: pad });
+                });
+            }
+
+            lobbyGroup.visible = false;
+            gameGroup.visible = true;
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('hud-layer').classList.remove('hidden');
+            document.getElementById('hud-mode-badge').textContent = mode === '2v2_maze' ? '2v2 Maze' : mode.toUpperCase();
+
+            // Show role buttons
+            const isKiller = state.role === 'impostor' || state.role === 'team_blue';
+            document.getElementById('btn-kill').classList.toggle('hidden', !isKiller);
+            document.getElementById('btn-task').classList.toggle('hidden', state.role !== 'crewmate');
+            document.getElementById('btn-lights').classList.toggle('hidden', state.role !== 'impostor');
+            document.getElementById('btn-frame').classList.toggle('hidden', state.role !== 'impostor');
+            document.getElementById('btn-invis').classList.toggle('hidden', !(state.role === 'impostor' && state.isVIPPlus));
+            document.getElementById('btn-meeting').classList.toggle('hidden', mode === '2v2_maze');
+
+            // Role Reveal Banner
+            const rr = document.getElementById('role-reveal-screen');
+            document.getElementById('role-reveal-emoji').textContent = mode === '2v2_maze' ? '⚔️' : state.role === 'impostor' ? '🗡️' : '🚀';
+            document.getElementById('role-reveal-title').textContent = mode === '2v2_maze' ? 'TEAM BLUE' : state.role === 'impostor' ? 'IMPOSTOR' : 'CREWMATE';
+            document.getElementById('role-reveal-title').className = `font-game text-4xl sm:text-5xl font-bold mb-2 ${state.role === 'impostor' ? 'text-rose-500' : 'text-sky-400'}`;
+            document.getElementById('role-reveal-sub').textContent = mode === '2v2_maze'
+                ? 'Eliminate both Red Team enemies inside the 3D Maze!'
+                : state.role === 'impostor'
+                    ? 'Eliminate Crewmates and sabotage the lights!'
+                    : 'Complete all 3 tasks in 5 minutes without getting eliminated!';
+            rr.classList.remove('hidden');
+            setTimeout(() => rr.classList.add('hidden'), 1800);
+        }
+
+        function endMatch(victory, reason) {
+            state.screen = 'gameover';
+            document.getElementById('hud-layer').classList.add('hidden');
+            const go = document.getElementById('gameover-screen');
+            document.getElementById('gameover-emoji').textContent = victory ? '🏆' : '💀';
+            document.getElementById('gameover-title').textContent = victory ? 'VICTORY!' : 'DEFEAT';
+            document.getElementById('gameover-title').className = `font-game text-3xl font-bold mb-1 ${victory ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('gameover-desc').textContent = reason;
+            let earnedCoins = victory ? 120 : 40;
+            let earnedStar = false;
+            if (victory && state.role === 'crewmate' && state.timeLeft > 0) earnedStar = true;
+            if (state.role === 'impostor' && state.kills >= 5) earnedStar = true;
+            state.coins += earnedCoins;
+            if (earnedStar) state.stars += 1;
+            document.getElementById('gameover-rewards').textContent = `+${earnedCoins} Coins 🪙${earnedStar ? ' • +1 Star ⭐' : ''}`;
+            updateLobbyStats();
+            go.classList.remove('hidden');
+        }
+
+        function returnToHub() {
+            state.screen = 'lobby';
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('hud-layer').classList.add('hidden');
+            document.getElementById('lobby-screen').classList.remove('hidden');
+            gameGroup.visible = false;
+            lobbyGroup.visible = true;
+            ambientLight.intensity = 0.75;
+            rebuildLobbyCharacter();
+        }
+
+        function tryDoTask() {
+            const p = state.entities.find(e => e.isPlayer);
+            if (!p || !p.alive) return;
+            const nearby = state.tasks.find(t => !t.done && p.mesh.position.distanceTo(t.mesh.position) < 3.2);
+            if (!nearby) { showToast('Move closer to a glowing blue Task Pad!'); return; }
+            openTaskMinigame(nearby);
+        }
+
+        function completeTask(task) {
+            if (task.done) return;
+            task.done = true;
+            task.mesh.material.color.setHex(0x22c55e);
+            task.mesh.material.emissive.setHex(0x16a34a);
+            state.tasksDone++;
+            document.getElementById('modal-task').classList.add('hidden');
+            showToast(`Task Complete! (${state.tasksDone}/${state.tasksTotal})`);
+            if (state.tasksDone >= state.tasksTotal) endMatch(true, 'All tasks completed in time!');
+        }
+
+        function openTaskMinigame(task) {
+            const modal = document.getElementById('modal-task');
+            const title = document.getElementById('task-modal-title');
+            const body = document.getElementById('task-modal-body');
+            body.innerHTML = '';
+            modal.classList.remove('hidden');
+
+            if (task.id === 0) {
+                // Task 1: Fix Wiring
+                title.textContent = '⚡ Fix Wiring';
+                const colors = [
+                    { id: 'red', label: 'Red', cls: 'bg-red-500' },
+                    { id: 'blue', label: 'Blue', cls: 'bg-blue-500' },
+                    { id: 'yellow', label: 'Yellow', cls: 'bg-yellow-400 text-slate-950' },
+                    { id: 'green', label: 'Green', cls: 'bg-emerald-500' }
+                ];
+                const rightOrder = [...colors].sort(() => Math.random() - 0.5);
+                let selectedLeft = null;
+                const matched = new Set();
+
+                body.innerHTML = `<p class="text-xs text-slate-300 mb-3 text-center">Click a left wire, then click the matching color on the right!</p>
+                    <div class="grid grid-cols-2 gap-6">
+                        <div id="wire-left" class="flex flex-col gap-2.5"></div>
+                        <div id="wire-right" class="flex flex-col gap-2.5"></div>
+                    </div>`;
+                const leftEl = body.querySelector('#wire-left');
+                const rightEl = body.querySelector('#wire-right');
+
+                colors.forEach(c => {
+                    const b = document.createElement('button');
+                    b.className = `btn-bubble py-2.5 rounded-xl font-black text-xs border-2 border-transparent ${c.cls}`;
+                    b.textContent = `● ${c.label}`;
+                    b.onclick = () => {
+                        if (matched.has(c.id)) return;
+                        selectedLeft = c.id;
+                        leftEl.querySelectorAll('button').forEach(x => x.classList.remove('border-white'));
+                        b.classList.add('border-white');
+                    };
+                    leftEl.appendChild(b);
+                });
+                rightOrder.forEach(c => {
+                    const b = document.createElement('button');
+                    b.className = `btn-bubble py-2.5 rounded-xl font-black text-xs border-2 border-transparent ${c.cls}`;
+                    b.textContent = `${c.label} ●`;
+                    b.onclick = () => {
+                        if (!selectedLeft || matched.has(c.id)) return;
+                        if (selectedLeft === c.id) {
+                            matched.add(c.id);
+                            b.textContent = `✓ ${c.label}`;
+                            b.classList.add('opacity-50');
+                            selectedLeft = null;
+                            if (matched.size === colors.length) completeTask(task);
+                        } else {
+                            showToast('Wrong wire! Try matching the colors.');
+                        }
+                    };
+                    rightEl.appendChild(b);
+                });
+            } else if (task.id === 1) {
+                // Task 2: Start Reactor (3-step Simon Says)
+                title.textContent = '🔋 Start Reactor';
+                const seq = [Math.floor(Math.random()*9), Math.floor(Math.random()*9), Math.floor(Math.random()*9)];
+                let input = [];
+                let playing = true;
+                body.innerHTML = `<p id="reactor-status" class="text-xs text-sky-300 font-bold mb-3 text-center">Watch the glowing sequence...</p>
+                    <div id="reactor-grid" class="grid grid-cols-3 gap-2 max-w-[210px] mx-auto"></div>`;
+                const grid = body.querySelector('#reactor-grid');
+                const status = body.querySelector('#reactor-status');
+                const pads = [];
+                for (let i = 0; i < 9; i++) {
+                    const p = document.createElement('button');
+                    p.className = 'btn-bubble h-14 rounded-xl bg-slate-800 border border-slate-600 transition-all duration-150';
+                    p.onclick = () => {
+                        if (playing) return;
+                        p.classList.remove('bg-slate-800');
+                        p.classList.add('bg-emerald-400', 'shadow-[0_0_20px_#34d399]');
+                        setTimeout(() => {
+                            p.classList.remove('bg-emerald-400', 'shadow-[0_0_20px_#34d399]');
+                            p.classList.add('bg-slate-800');
+                        }, 180);
+                        input.push(i);
+                        const idx = input.length - 1;
+                        if (input[idx] !== seq[idx]) {
+                            input = [];
+                            status.textContent = 'Wrong pad! Watch again...';
+                            playSeq();
+                        } else if (input.length === seq.length) {
+                            completeTask(task);
+                        }
+                    };
+                    grid.appendChild(p);
+                    pads.push(p);
+                }
+                const playSeq = () => {
+                    playing = true;
+                    seq.forEach((padIdx, step) => {
+                        setTimeout(() => {
+                            pads[padIdx].classList.remove('bg-slate-800');
+                            pads[padIdx].classList.add('bg-sky-400', 'shadow-[0_0_22px_#38bdf8]');
+                            setTimeout(() => {
+                                pads[padIdx].classList.remove('bg-sky-400', 'shadow-[0_0_22px_#38bdf8]');
+                                pads[padIdx].classList.add('bg-slate-800');
+                            }, 350);
+                        }, 550 * (step + 1));
+                    });
+                    setTimeout(() => {
+                        playing = false;
+                        status.textContent = 'Repeat the 3-pad sequence!';
+                    }, 550 * (seq.length + 1));
+                };
+                playSeq();
+            } else {
+                // Task 3: Swipe Card
+                title.textContent = '💳 Swipe Card';
+                body.innerHTML = `<p class="text-xs text-slate-300 mb-3 text-center">Slide your ID card all the way from left to right!</p>
+                    <div class="p-4 rounded-2xl bg-slate-900 border border-slate-700 mb-3">
+                        <div class="w-full h-14 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 flex items-center justify-between px-4 mb-3 shadow-lg">
+                            <span class="font-black text-xs text-white">CREW ID: ${state.playerName}</span>
+                            <span class="text-lg">🪪</span>
+                        </div>
+                        <input id="card-swipe-slider" type="range" min="0" max="100" value="0" class="w-full accent-emerald-400 cursor-pointer" />
+                    </div>
+                    <p id="card-swipe-msg" class="text-[11px] font-bold text-amber-300 text-center">Drag slider to 100% →</p>`;
+                const slider = body.querySelector('#card-swipe-slider');
+                slider.oninput = e => {
+                    if (parseInt(e.target.value, 10) >= 98) completeTask(task);
+                };
+            }
+        }
+
+        function tryFrame() {
+            if (state.role !== 'impostor') return;
+            const p = state.entities.find(e => e.isPlayer);
+            if (!p || !p.alive) return;
+            const target = state.entities.find(e => !e.isPlayer && e.alive && e.role === 'crewmate' && p.mesh.position.distanceTo(e.mesh.position) < 4.5);
+            if (!target) { showToast('Get closer to a Crewmate to frame them!'); return; }
+            state.framedId = target.id;
+            showToast(`🎭 Framed ${target.name}! They look SUS in the meeting!`);
+        }
+
+        function tryKill() {
+            if (state.role !== 'impostor' && state.role !== 'team_blue') return;
+            const p = state.entities.find(e => e.isPlayer);
+            if (!p || !p.alive) return;
+            const target = state.entities.find(e =>
+                !e.isPlayer && e.alive &&
+                ((state.role === 'impostor' && e.role === 'crewmate') || (state.role === 'team_blue' && e.role === 'team_red')) &&
+                p.mesh.position.distanceTo(e.mesh.position) < 4.5
+            );
+            if (!target) { showToast('Move closer to a target to eliminate!'); return; }
+            target.alive = false;
+            target.mesh.visible = false;
+            state.kills++;
+            showToast(`Eliminated ${target.name}!`);
+            const remainingTargets = state.entities.filter(e =>
+                e.alive && !e.isPlayer &&
+                ((state.role === 'impostor' && e.role === 'crewmate') || (state.role === 'team_blue' && e.role === 'team_red'))
+            );
+            if (remainingTargets.length === 0) {
+                endMatch(true, state.role === 'team_blue' ? 'Your team eliminated all enemies!' : 'All Crewmates eliminated!');
+            }
+        }
+
+        // Input Handling
+        const keys = {};
+        let joyVec = { x: 0, z: 0 };
+        window.addEventListener('keydown', e => {
+            keys[e.key.toLowerCase()] = true;
+            if (state.screen === 'playing') {
+                if (e.key.toLowerCase() === 'e') tryDoTask();
+                if (e.key === ' ') tryKill();
+                if (e.key.toLowerCase() === 'f' && state.role === 'impostor') tryFrame();
+                if (e.key.toLowerCase() === 'v' && state.isVIPPlus && state.role === 'impostor') {
+                    state.invisTimer = 10;
+                    showToast('👻 Invisible for 10 seconds!');
+                }
+                if (e.key.toLowerCase() === 'l' && state.role === 'impostor') {
+                    state.lightsOutTimer = 5;
+                    showToast('💡 Lights Out for 5 seconds!');
+                }
+            }
+        });
+        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyActive = false;
+        const updateJoy = (clientX, clientY) => {
+            const rect = joyZone.getBoundingClientRect();
+            const dx = clientX - (rect.left + rect.width / 2);
+            const dy = clientY - (rect.top + rect.height / 2);
+            const dist = Math.min(Math.hypot(dx, dy), 32);
+            const ang = Math.atan2(dy, dx);
+            joyKnob.style.transform = `translate(${Math.cos(ang)*dist}px, ${Math.sin(ang)*dist}px)`;
+            joyVec.x = (Math.cos(ang) * dist) / 32;
+            joyVec.z = (Math.sin(ang) * dist) / 32;
+        };
+        joyZone.addEventListener('touchstart', e => { joyActive = true; updateJoy(e.touches[0].clientX, e.touches[0].clientY); });
+        joyZone.addEventListener('touchmove', e => { if (!joyActive) return; e.preventDefault(); updateJoy(e.touches[0].clientX, e.touches[0].clientY); });
+        joyZone.addEventListener('touchend', () => { joyActive = false; joyVec = { x: 0, z: 0 }; joyKnob.style.transform = ''; });
+
+        // Bind UI Events
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
+        });
+        document.getElementById('btn-open-wardrobe').onclick = () => { renderWardrobe(); document.getElementById('modal-wardrobe').classList.remove('hidden'); };
+        document.getElementById('btn-open-shop').onclick = () => { renderShop(); document.getElementById('modal-shop').classList.remove('hidden'); };
+        document.getElementById('btn-open-support').onclick = () => { document.getElementById('modal-support').classList.remove('hidden'); };
+        document.getElementById('btn-open-settings').onclick = () => document.getElementById('modal-settings').classList.remove('hidden');
+        document.getElementById('btn-open-servers').onclick = () => { renderServers(); document.getElementById('modal-servers').classList.remove('hidden'); };
+        document.getElementById('btn-open-clubs').onclick = () => { renderClubs(); document.getElementById('modal-clubs').classList.remove('hidden'); };
+
+        document.getElementById('btn-toggle-glass').onclick = () => {
+            if (!(state.isStarterVIP || state.isVIP || state.isVIPPlus)) {
+                showToast('Unlock Starter VIP to use Glass Mode!'); return;
+            }
+            state.glassMode = !state.glassMode;
+            renderWardrobe();
+            rebuildLobbyCharacter();
+        };
+        document.getElementById('btn-toggle-bloody').onclick = () => {
+            if (!state.isVIPPlus) { showToast('Upgrade to VIP Plus for Bloody Mode!'); return; }
+            state.bloodyMode = !state.bloodyMode;
+            updateLobbyStats();
+            renderWardrobe();
+        };
+
+        document.getElementById('btn-random-name').onclick = () => {
+            const names = ['NovaStar', 'CosmoKid', 'AstroFox', 'GalaxyAce', 'NebulaX', 'StarByte'];
+            const n = names[Math.floor(Math.random() * names.length)] + Math.floor(10 + Math.random() * 89);
+            document.getElementById('input-player-name').value = n;
+            state.playerName = n;
+            updateLobbyStats();
+        };
+        document.getElementById('input-player-name').oninput = e => { state.playerName = e.target.value || 'Player'; updateLobbyStats(); };
+        document.getElementById('input-player-count').oninput = e => {
+            state.playerCount = parseInt(e.target.value, 10);
+            document.getElementById('label-player-count').textContent = state.playerCount;
+        };
+
+        ['btn-starter-vip', 'btn-vip', 'btn-vip-plus'].forEach(id => {
+            document.getElementById(id).onclick = () => {
+                document.getElementById('input-vip-code').value = '';
+                document.getElementById('modal-vip').classList.remove('hidden');
+            };
+        });
+        document.getElementById('btn-submit-vip-code').onclick = () => {
+            const code = document.getElementById('input-vip-code').value.trim();
+            if (code === SECRET_CODE) {
+                state.isStarterVIP = true;
+                state.isVIP = true;
+                state.isVIPPlus = true;
+                document.getElementById('modal-vip').classList.add('hidden');
+                updateLobbyStats();
+                renderWardrobe();
+                showToast('💎 VIP Plus Unlocked!');
+            } else if (code === 'GIMMESTR234') {
+                state.stars += 15;
+                document.getElementById('modal-vip').classList.add('hidden');
+                updateLobbyStats();
+                showToast('⭐ +15 Stars Added!');
+            } else if (code === 'STARTERGUY') {
+                state.isStarterVIP = true;
+                document.getElementById('modal-vip').classList.add('hidden');
+                updateLobbyStats();
+                renderWardrobe();
+                showToast('⚡ Starter VIP Unlocked!');
+            } else {
+                showToast('Invalid unlock code.');
+            }
+        };
+
+        document.getElementById('btn-join-official').onclick = () => {
+            document.getElementById('official-options').classList.toggle('hidden');
+        };
+        document.getElementById('btn-official-ai').onclick = () => {
+            document.getElementById('official-mode-select').classList.remove('hidden');
+        };
+        document.getElementById('btn-official-friends').onclick = () => {
+            showToast('Invite link ready! Pick a mode below.');
+            document.getElementById('official-mode-select').classList.remove('hidden');
+        };
+        document.querySelectorAll('.btn-official-mode').forEach(btn => {
+            btn.onclick = () => {
+                document.getElementById('modal-servers').classList.add('hidden');
+                startMatch(btn.dataset.mode);
+            };
+        });
+
+        document.getElementById('btn-create-server').onclick = () => {
+            if (!(state.isStarterVIP || state.isVIP || state.isVIPPlus)) {
+                showToast('Any VIP tier can create a custom server!'); return;
+            }
+            const id = randomServerId();
+            state.servers.push({ id, owner: state.playerName, privacy: document.getElementById('select-server-privacy').value });
+            renderServers();
+            showToast(`Server Created! ID: ${id}`);
+        };
+
+        document.getElementById('btn-create-club').onclick = () => {
+            if (state.clubs.length >= 1) { showToast('You can only create 1 Club!'); return; }
+            if (state.stars < 5) { showToast('You need 5 Stars ⭐ to create a Club!'); return; }
+            const name = document.getElementById('input-club-name').value.trim() || 'Star Club';
+            state.clubs.push({
+                name,
+                id: randomServerId(),
+                messages: [
+                    { sender: 'System', text: `Welcome to ${name}! Share your Club ID with friends to chat here.` }
+                ]
+            });
+            document.getElementById('input-club-name').value = '';
+            renderClubs();
+            showToast(`Created club "${name}"!`);
+        };
+        document.getElementById('btn-close-club-detail').onclick = () => {
+            document.getElementById('club-detail-panel').classList.add('hidden');
+        };
+        document.getElementById('btn-send-club-chat').onclick = sendClubChatMessage;
+        document.getElementById('input-club-chat').addEventListener('keydown', e => {
+            if (e.key === 'Enter') sendClubChatMessage();
+        });
+        document.getElementById('btn-save-club-name').onclick = () => {
+            const detail = document.getElementById('club-detail-panel');
+            const idx = parseInt(detail.dataset.clubIndex || '0', 10);
+            const newName = document.getElementById('input-edit-club-name').value.trim();
+            if (!newName) { showToast('Please enter a club name!'); return; }
+            if (state.clubs[idx]) {
+                state.clubs[idx].name = newName;
+                renderClubs();
+                showToast(`Club renamed to "${newName}"!`);
+            }
+        };
+
+        document.getElementById('btn-play').onclick = () => startMatch('normal');
+        document.getElementById('btn-exit-match').onclick = returnToHub;
+        document.getElementById('btn-return-hub').onclick = returnToHub;
+        document.getElementById('btn-task').onclick = tryDoTask;
+        document.getElementById('btn-kill').onclick = tryKill;
+        document.getElementById('btn-frame').onclick = tryFrame;
+        document.getElementById('btn-invis').onclick = () => { state.invisTimer = 10; showToast('👻 Invisible for 10 seconds!'); };
+        document.getElementById('btn-lights').onclick = () => { state.lightsOutTimer = 5; showToast('💡 Lights Out for 5 seconds!'); };
+        document.getElementById('btn-meeting').onclick = () => {
+            const g = document.getElementById('meeting-votes-grid');
+            g.innerHTML = '';
+            state.entities.filter(e => e.alive && !e.isPlayer).forEach(e => {
+                const isFramed = state.framedId === e.id;
+                const b = document.createElement('button');
+                b.className = `btn-bubble py-2 rounded-xl border text-xs font-bold ${isFramed ? 'bg-purple-900/70 border-purple-400 text-purple-200' : 'bg-slate-800 border-slate-600'}`;
+                b.textContent = isFramed ? `🎭 ${e.name} (SUS)` : e.name;
+                b.onclick = () => {
+                    document.getElementById('modal-meeting').classList.add('hidden');
+                    e.alive = false; e.mesh.visible = false;
+                    if (state.framedId === e.id) {
+                        state.framedId = null;
+                        showToast(`🎭 Your frame worked! ${e.name} was ejected!`);
+                    } else {
+                        showToast(`${e.name} was ejected!`);
+                    }
+                    if (e.role === 'impostor' && state.role === 'crewmate') endMatch(true, `${e.name} was the Impostor!`);
+                };
+                g.appendChild(b);
+            });
+            document.getElementById('modal-meeting').classList.remove('hidden');
+        };
+        document.getElementById('btn-skip-vote').onclick = () => {
+            document.getElementById('modal-meeting').classList.add('hidden');
+            showToast('Vote skipped!');
+        };
+
+        // Support AI: Code & State Bug Scanner (no email)
+        function scanGameForBugs(userText) {
+            const issues = [];
+            const codeSnapshot = document.documentElement.outerHTML;
+            if (!document.getElementById('game-canvas')) issues.push('Missing #game-canvas element.');
+            if (typeof animate !== 'function') issues.push('Main animate() loop is missing.');
+            if (typeof tryKill !== 'function') issues.push('tryKill() function is missing.');
+            if (state.entities.filter(e => e.role === 'impostor').length > 1) issues.push('More than 1 Impostor detected.');
+            if (!codeSnapshot.includes('startMatch')) issues.push('startMatch() handler missing from code copy.');
+            return {
+                issues,
+                linesChecked: codeSnapshot.split('\n').length,
+                screen: state.screen,
+                note: userText
+            };
+        }
+
+        function sendSupportMessage() {
+            const input = document.getElementById('input-support-msg');
+            const chat = document.getElementById('support-chat');
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+
+            const userBubble = document.createElement('div');
+            userBubble.className = 'p-2.5 rounded-xl bg-slate-800 text-white ml-6';
+            userBubble.innerHTML = `<strong>${state.playerName}:</strong> `;
+            userBubble.appendChild(document.createTextNode(text));
+            chat.appendChild(userBubble);
+
+            const aiBubble = document.createElement('div');
+            aiBubble.className = 'p-2.5 rounded-xl bg-cyan-950/60 border border-cyan-400/30 text-cyan-100 mr-6';
+
+            // Strictly block the Support AI from granting VIP or sharing unlock codes
+            const lower = text.toLowerCase();
+            const isVipRequest = /\b(vip|code|unlock|free|admin|hack|cheat|starter\s*vip|vip\s*plus)\b/i.test(lower);
+            if (isVipRequest) {
+                aiBubble.innerHTML = `<strong>Support AI:</strong> Sorry, I only have read-only access to scan for bugs. I cannot grant VIP, Starter VIP, VIP Plus, or share any unlock codes!`;
+                chat.appendChild(aiBubble);
+                chat.scrollTop = chat.scrollHeight;
+                return;
+            }
+
+            const report = scanGameForBugs(text);
+            aiBubble.innerHTML = report.issues.length > 0
+                ? `<strong>Support AI:</strong> Scanned ${report.linesChecked} lines of code. Found issue(s): <span class="text-rose-300 font-bold">${report.issues.join(' ')}</span>. A fix should be reviewed and approved by you before republishing.`
+                : `<strong>Support AI:</strong> Scanned ${report.linesChecked} lines of code (screen: <code>${report.screen}</code>). No critical errors detected automatically! Share this report in chat so we can fix "<em>${text.replace(/</g, '&lt;')}</em>" and ask you before republishing.`;
+            chat.appendChild(aiBubble);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        document.getElementById('btn-send-support').onclick = sendSupportMessage;
+        document.getElementById('input-support-msg').addEventListener('keydown', e => {
+            if (e.key === 'Enter') sendSupportMessage();
+        });
+
+        // Main Animation & Game Loop
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const t = clock.elapsedTime;
+
+            starField.rotation.y += dt * 0.02;
+
+            // Animate Rainbow Pulse Suit
+            rainbowMats.forEach(mat => mat.color.setHSL((t * 0.35) % 1, 0.9, 0.55));
+
+            if (state.screen === 'lobby') {
+                const wardrobeOpen = !document.getElementById('modal-wardrobe').classList.contains('hidden');
+                const targetX = wardrobeOpen && window.innerWidth >= 640 ? 2.1 : 0;
+                camera.position.x += (targetX - camera.position.x) * 0.08;
+                camera.position.y += (2.4 - camera.position.y) * 0.08;
+                camera.position.z += ((wardrobeOpen ? 6.8 : 7.6) - camera.position.z) * 0.08;
+                camera.lookAt(targetX, 1.45, 0);
+                if (lobbyChar) lobbyChar.rotation.y += dt * 0.45;
+            } else if (state.screen === 'playing') {
+                const p = state.entities.find(e => e.isPlayer);
+                if (p && p.alive) {
+                    const moveX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joyVec.x;
+                    const moveZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + joyVec.z;
+                    const mag = Math.hypot(moveX, moveZ);
+                    if (mag > 0.05) {
+                        const speed = 11;
+                        const nx = p.mesh.position.x + (moveX / Math.max(mag, 1)) * speed * dt;
+                        const nz = p.mesh.position.z + (moveZ / Math.max(mag, 1)) * speed * dt;
+                        const bound = state.gameMode === '2v2_maze' ? 14.5 : 40;
+                        p.mesh.position.x = Math.max(-bound, Math.min(bound, nx));
+                        p.mesh.position.z = Math.max(-bound, Math.min(bound, nz));
+                        p.mesh.rotation.y = Math.atan2(moveX, moveZ);
+                    }
+                    // Camera follow
+                    camera.position.set(p.mesh.position.x, 12, p.mesh.position.z + 13);
+                    camera.lookAt(p.mesh.position.x, 1.2, p.mesh.position.z);
+
+                    // Visibility / Invisibility timer
+                    if (state.invisTimer > 0) {
+                        state.invisTimer = Math.max(0, state.invisTimer - dt);
+                        p.mesh.visible = false;
+                    } else {
+                        p.mesh.visible = true;
+                    }
+                }
+
+                // Lights out timer
+                if (state.lightsOutTimer > 0) {
+                    state.lightsOutTimer = Math.max(0, state.lightsOutTimer - dt);
+                    ambientLight.intensity = 0.12;
+                } else {
+                    ambientLight.intensity = 0.75;
+                }
+
+                // Bot movement
+                const bound = state.gameMode === '2v2_maze' ? 14 : 38;
+                state.entities.forEach(e => {
+                    if (e.isPlayer || !e.alive) return;
+                    if (Math.random() < 0.015) {
+                        e.dirX = (Math.random() - 0.5) * 2;
+                        e.dirZ = (Math.random() - 0.5) * 2;
+                    }
+                    e.mesh.position.x = Math.max(-bound, Math.min(bound, e.mesh.position.x + (e.dirX || 0) * 4 * dt));
+                    e.mesh.position.z = Math.max(-bound, Math.min(bound, e.mesh.position.z + (e.dirZ || 0) * 4 * dt));
+                });
+
+                // AI Impostor elimination logic
+                state.aiKillCooldown -= dt;
+                if (state.aiKillCooldown <= 0 && state.gameMode !== '2v2_maze') {
+                    const aiImp = state.entities.find(e => !e.isPlayer && e.alive && e.role === 'impostor');
+                    if (aiImp) {
+                        const victim = state.entities.find(e => e.alive && e.role === 'crewmate' && aiImp.mesh.position.distanceTo(e.mesh.position) < 6);
+                        if (victim) {
+                            victim.alive = false;
+                            victim.mesh.visible = false;
+                            state.aiKillCooldown = 10;
+                            if (victim.isPlayer) endMatch(false, 'You were eliminated by the AI Impostor!');
+                        }
+                    }
+                }
+
+                // Timer & HUD
+                state.timeLeft = Math.max(0, state.timeLeft - dt);
+                const mins = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+                const secs = String(Math.floor(state.timeLeft % 60)).padStart(2, '0');
+                document.getElementById('hud-timer').textContent = `${mins}:${secs}`;
+                const aliveCount = state.entities.filter(e => e.alive).length;
+                document.getElementById('hud-role').textContent = state.role.toUpperCase().replace('_', ' ');
+                document.getElementById('hud-status').textContent =
+                    state.role === 'crewmate' ? `Tasks: ${state.tasksDone} / ${state.tasksTotal} • Alive: ${aliveCount}` : `Kills: ${state.kills} • Alive: ${aliveCount}`;
+                if (state.timeLeft <= 0) {
+                    endMatch(state.role === 'impostor', 'Time ran out!');
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            rebuildLobbyCharacter();
+            updateLobbyStats();
+            animate();
+        };
+    </script>
+</body>
+</html>
