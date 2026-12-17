@@ -6,6 +6,7 @@
     <title>Crewmate 3D - Mystery & Deduction</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
     <style>
         html, body {
@@ -314,6 +315,19 @@
                     </select>
                     <button id="btn-create-server" class="btn-bubble px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs">Create</button>
                 </div>
+            </div>
+            <!-- Multiplayer Room Codes (PeerJS — No Account Needed!) -->
+            <div class="p-3 rounded-2xl bg-cyan-950/50 border border-cyan-400/50 mb-3">
+                <div class="text-xs font-extrabold text-cyan-300 mb-1">🎮 Multiplayer Room Codes (Play with Friends!)</div>
+                <p class="text-[11px] text-cyan-100/80 mb-2">Host a room to get a 4-letter code, or type your friend's code to join them live!</p>
+                <div class="flex flex-wrap gap-2 mb-2">
+                    <button id="btn-host-room" class="btn-bubble flex-1 py-2 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs">🏠 Host Room</button>
+                    <div class="flex flex-1 gap-1.5 min-w-[170px]">
+                        <input id="input-room-code" type="text" maxlength="6" placeholder="Code e.g. AB12" class="flex-1 w-20 px-2.5 py-2 rounded-xl bg-slate-950 border border-cyan-400/40 text-xs font-black uppercase text-white text-center" />
+                        <button id="btn-join-room" class="btn-bubble px-3 py-2 rounded-xl bg-indigo-500 text-white font-black text-xs">Join</button>
+                    </div>
+                </div>
+                <div id="mp-status" class="text-[11px] font-bold text-slate-300">Not connected to a room.</div>
             </div>
             <div id="servers-list" class="flex flex-col gap-2"></div>
         </div>
@@ -1748,20 +1762,106 @@
             showToast(`Server Created! ID: ${id}`);
         };
 
-        document.getElementById('btn-create-club').onclick = () => {
-            if (state.clubs.length >= 1) { showToast('You can only create 1 Club!'); return; }
-            if (state.stars < 5) { showToast('You need 5 Stars ⭐ to create a Club!'); return; }
-            const name = document.getElementById('input-club-name').value.trim() || 'Star Club';
-            state.clubs.push({
-                name,
-                id: randomServerId(),
-                messages: [
-                    { sender: 'System', text: `Welcome to ${name}! Share your Club ID with friends to chat here.` }
-                ]
+        // --- Multiplayer Room Codes (PeerJS) ---
+        let mpPeer = null;
+        let mpConnections = [];
+        let mpRemotePlayers = {};
+        let mpRoomCode = null;
+        let mpLastSend = 0;
+
+        function setMpStatus(msg, colorClass = 'text-slate-300') {
+            const el = document.getElementById('mp-status');
+            if (!el) return;
+            el.textContent = msg;
+            el.className = `text-[11px] font-bold ${colorClass}`;
+        }
+
+        function updateRemotePlayer(data) {
+            if (!data || !data.id || data.id === 'self') return;
+            if (state.screen !== 'playing') return;
+            let remote = mpRemotePlayers[data.id];
+            if (!remote) {
+                const suit = SUITS.find(s => s.id === data.suitId) || SUITS[1];
+                const mesh = createCrewmateMesh(
+                    suit.id === 'rainbow' ? 'rainbow' : suit.num,
+                    data.eyeId || 'classic',
+                    data.hatId || 'none',
+                    data.backId || 'none',
+                    false,
+                    false
+                );
+                mesh.position.set(data.x || 0, 0, data.z || 0);
+                gameGroup.add(mesh);
+                remote = { id: data.id, name: data.name || 'Friend', mesh };
+                mpRemotePlayers[data.id] = remote;
+                showToast(`👥 ${remote.name} joined the spaceship!`);
+            }
+            remote.mesh.position.x = data.x;
+            remote.mesh.position.z = data.z;
+            remote.mesh.rotation.y = data.ry || 0;
+        }
+
+        function bindMpConnection(conn) {
+            mpConnections.push(conn);
+            conn.on('open', () => {
+                setMpStatus(`Connected! Room Code: ${mpRoomCode || 'Joined'} (${mpConnections.length} friend${mpConnections.length === 1 ? '' : 's'})`, 'text-emerald-300');
+                showToast('Connected to friend!');
             });
-            document.getElementById('input-club-name').value = '';
-            renderClubs();
-            showToast(`Created club "${name}"!`);
+            conn.on('data', data => {
+                if (data && data.type === 'pos') {
+                    updateRemotePlayer(data);
+                }
+            });
+            conn.on('close', () => {
+                mpConnections = mpConnections.filter(c => c !== conn);
+                setMpStatus(`Friend disconnected. (${mpConnections.length} connected)`, 'text-amber-300');
+            });
+        }
+
+        document.getElementById('btn-host-room').onclick = () => {
+            if (typeof Peer === 'undefined') {
+                setMpStatus('Multiplayer library failed to load. Check internet.', 'text-rose-300');
+                return;
+            }
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            mpRoomCode = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+            if (mpPeer) mpPeer.destroy();
+            mpConnections = [];
+            setMpStatus(`Creating room ${mpRoomCode}...`, 'text-cyan-300');
+            mpPeer = new Peer(`crewmate3d-${mpRoomCode}`);
+            mpPeer.on('open', () => {
+                setMpStatus(`Room Ready! Share code: ${mpRoomCode}`, 'text-emerald-300');
+                showToast(`🏠 Hosting Room: ${mpRoomCode}`);
+                document.getElementById('modal-servers').classList.add('hidden');
+                startMatch('normal');
+            });
+            mpPeer.on('connection', bindMpConnection);
+            mpPeer.on('error', err => {
+                setMpStatus(`Error: ${err.type || 'Could not host room'}`, 'text-rose-300');
+            });
+        };
+
+        document.getElementById('btn-join-room').onclick = () => {
+            const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+            if (!code) { showToast('Enter your friend’s 4-letter room code!'); return; }
+            if (typeof Peer === 'undefined') {
+                setMpStatus('Multiplayer library failed to load. Check internet.', 'text-rose-300');
+                return;
+            }
+            mpRoomCode = code;
+            if (mpPeer) mpPeer.destroy();
+            mpConnections = [];
+            setMpStatus(`Joining room ${code}...`, 'text-cyan-300');
+            mpPeer = new Peer();
+            mpPeer.on('open', () => {
+                const conn = mpPeer.connect(`crewmate3d-${code}`);
+                bindMpConnection(conn);
+                document.getElementById('modal-servers').classList.add('hidden');
+                startMatch('normal');
+            });
+            mpPeer.on('error', err => {
+                setMpStatus(`Could not join ${code}: ${err.type || 'Error'}`, 'text-rose-300');
+            });
         };
         document.getElementById('btn-close-club-detail').onclick = () => {
             document.getElementById('club-detail-panel').classList.add('hidden');
@@ -1919,40 +2019,25 @@
                     } else {
                         p.mesh.visible = true;
                     }
-                }
 
-                // Lights out timer
-                if (state.lightsOutTimer > 0) {
-                    state.lightsOutTimer = Math.max(0, state.lightsOutTimer - dt);
-                    ambientLight.intensity = 0.12;
-                } else {
-                    ambientLight.intensity = 0.75;
-                }
-
-                // Bot movement
-                const bound = state.gameMode === '2v2_maze' ? 14 : 38;
-                state.entities.forEach(e => {
-                    if (e.isPlayer || !e.alive) return;
-                    if (Math.random() < 0.015) {
-                        e.dirX = (Math.random() - 0.5) * 2;
-                        e.dirZ = (Math.random() - 0.5) * 2;
-                    }
-                    e.mesh.position.x = Math.max(-bound, Math.min(bound, e.mesh.position.x + (e.dirX || 0) * 4 * dt));
-                    e.mesh.position.z = Math.max(-bound, Math.min(bound, e.mesh.position.z + (e.dirZ || 0) * 4 * dt));
-                });
-
-                // AI Impostor elimination logic
-                state.aiKillCooldown -= dt;
-                if (state.aiKillCooldown <= 0 && state.gameMode !== '2v2_maze') {
-                    const aiImp = state.entities.find(e => !e.isPlayer && e.alive && e.role === 'impostor');
-                    if (aiImp) {
-                        const victim = state.entities.find(e => e.alive && e.role === 'crewmate' && aiImp.mesh.position.distanceTo(e.mesh.position) < 6);
-                        if (victim) {
-                            victim.alive = false;
-                            victim.mesh.visible = false;
-                            state.aiKillCooldown = 10;
-                            if (victim.isPlayer) endMatch(false, 'You were eliminated by the AI Impostor!');
-                        }
+                    // Broadcast live position to connected friends
+                    if (mpConnections.length > 0 && t - mpLastSend > 0.08) {
+                        mpLastSend = t;
+                        const payload = {
+                            type: 'pos',
+                            id: mpPeer ? mpPeer.id : state.playerName,
+                            name: state.playerName,
+                            x: p.mesh.position.x,
+                            z: p.mesh.position.z,
+                            ry: p.mesh.rotation.y,
+                            suitId: state.selectedSuitId,
+                            eyeId: state.selectedEyeId,
+                            hatId: state.selectedHatId,
+                            backId: state.selectedBackId
+                        };
+                        mpConnections.forEach(conn => {
+                            if (conn.open) conn.send(payload);
+                        });
                     }
                 }
 
