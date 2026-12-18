@@ -87,7 +87,7 @@
                 <button id="btn-vip" class="btn-bubble glass-panel rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-amber-300 border-amber-400/40">
                     👑 VIP
                 </button>
-                <button id="btn-vip-plus" class="btn-bubble rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-white bg-gradienat-to-r from-fuchsia-600 to-purple-600 border border-fuchsia-300/60 shadow-lg">
+                <button id="btn-vip-plus" class="btn-bubble rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-white bg-gradient-to-r from-fuchsia-600 to-purple-600 border border-fuchsia-300/60 shadow-lg">
                     💎 VIP Plus
                 </button>
             </div>
@@ -124,9 +124,17 @@
             <div id="lobby-player-badge" class="glass-panel rounded-full px-4 py-1 text-[11px] font-extrabold text-sky-200 tracking-wide">
                 StarPlayer • Player
             </div>
-            <button id="btn-play" class="btn-bubble play-glow font-game text-xl sm:text-2xl font-bold tracking-wider px-12 py-3 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 border-2 border-emerald-100">
-                ▶ PLAY
-            </button>
+            <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button id="btn-play" class="btn-bubble play-glow font-game text-xl sm:text-2xl font-bold tracking-wider px-10 py-3 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 border-2 border-emerald-100">
+                    ▶ PLAY
+                </button>
+                <button id="btn-brawl-online" class="btn-bubble font-game text-lg sm:text-xl font-bold tracking-wider px-7 py-3 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 border-2 border-amber-100 shadow-[0_10px_28px_rgba(245,158,11,0.45)]">
+                    ⚔️ BRAWL ONLINE
+                </button>
+                <button id="btn-neighbor" class="btn-bubble font-game text-lg sm:text-xl font-bold tracking-wider px-7 py-3 rounded-full bg-gradient-to-r from-purple-500 to-fuchsia-500 text-white border-2 border-fuchsia-200 shadow-[0_10px_28px_rgba(168,85,247,0.45)]">
+                    🏚️ NEIGHBOR
+                </button>
+            </div>
         </div>
     </div>
 
@@ -158,6 +166,12 @@
                 </button>
                 <button id="btn-kill" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-rose-600 text-white font-black text-xs shadow-xl border border-rose-300">
                     💥 ELIMINATE [SPACE]
+                </button>
+                <button id="btn-brawl-blast" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs shadow-xl border border-amber-100">
+                    🔥 BLAST [SPACE]
+                </button>
+                <button id="btn-brawl-super" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-fuchsia-500 text-white font-black text-xs shadow-xl border border-fuchsia-200">
+                    ⭐ SUPER [Q]
                 </button>
                 <button id="btn-invis" class="hidden btn-bubble px-4 py-3 rounded-2xl bg-fuchsia-600 text-white font-black text-xs shadow-xl border border-fuchsia-300">
                     👻 INVISIBLE (10s) [V]
@@ -545,6 +559,22 @@
             walls: [],
             framedId: null,
             aiKillCooldown: 8,
+            // Brawl Online Mode
+            brawlBullets: [],
+            brawlGems: [],
+            brawlGemScore: 0,
+            brawlHp: 5,
+            brawlMaxHp: 5,
+            brawlAmmo: 3,
+            brawlAmmoTimer: 0,
+            brawlSuper: 0,
+            // Neighbor Stealth Mode
+            neighborKeys: [],
+            neighborKeysFound: 0,
+            neighborDoor: null,
+            neighborBot: null,
+            neighborPatrolIdx: 0,
+            neighborYaw: 0,
             // Multiplayer (PeerJS)
             peer: null,
             mpConnections: [],
@@ -935,6 +965,100 @@
             return group;
         }
 
+        function createHumanMesh(opts = {}) {
+            const {
+                shirtColor = 0x3b82f6,
+                pantsColor = 0x1e293b,
+                skinColor = 0xf1c27d,
+                hairColor = 0x4a2c18,
+                isNeighbor = false
+            } = opts;
+            const group = new THREE.Group();
+            const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+            const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.8 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85 });
+
+            // Shoes & Legs
+            [-0.24, 0.24].forEach(lx => {
+                const shoe = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.28, 0.16, 0.44),
+                    new THREE.MeshStandardMaterial({ color: isNeighbor ? 0x111827 : 0x334155, roughness: 0.7 })
+                );
+                shoe.position.set(lx, 0.08, 0.06);
+                group.add(shoe);
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.85, 12), pantsMat);
+                leg.position.set(lx, 0.58, 0);
+                group.add(leg);
+            });
+
+            // Torso (Neighbor gets a slightly broader, taller build + apron)
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(isNeighbor ? 0.92 : 0.74, isNeighbor ? 1.15 : 0.95, 0.44), shirtMat);
+            torso.position.y = isNeighbor ? 1.55 : 1.42;
+            group.add(torso);
+
+            if (isNeighbor) {
+                const apron = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.62, 0.95, 0.08),
+                    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.75 })
+                );
+                apron.position.set(0, 1.38, 0.24);
+                group.add(apron);
+            }
+
+            // Arms & Hands
+            const armOffsetX = isNeighbor ? 0.58 : 0.48;
+            [-armOffsetX, armOffsetX].forEach(ax => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.78, 10), shirtMat);
+                arm.position.set(ax, isNeighbor ? 1.56 : 1.42, 0);
+                group.add(arm);
+                const hand = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.11, 10, 10),
+                    isNeighbor ? new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }) : skinMat
+                );
+                hand.position.set(ax, isNeighbor ? 1.12 : 0.98, 0);
+                group.add(hand);
+            });
+
+            // Head
+            const headY = isNeighbor ? 2.48 : 2.25;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 16), skinMat);
+            head.scale.set(1.0, 1.08, 1.0);
+            head.position.y = headY;
+            group.add(head);
+
+            // Hair
+            const hair = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+            hair.position.set(0, headY + 0.06, -0.02);
+            group.add(hair);
+
+            // Eyes
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            [-0.12, 0.12].forEach(ex => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+                eye.position.set(ex, headY + 0.04, 0.33);
+                group.add(eye);
+            });
+
+            // Neighbor signature details: big nose, bushy mustache, angry eyebrows
+            if (isNeighbor) {
+                const nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), skinMat);
+                nose.position.set(0, headY - 0.04, 0.37);
+                group.add(nose);
+                const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.12), hairMat);
+                mustache.position.set(0, headY - 0.14, 0.34);
+                group.add(mustache);
+                [-0.13, 0.13].forEach((bx, i) => {
+                    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.05), hairMat);
+                    brow.position.set(bx, headY + 0.14, 0.34);
+                    brow.rotation.z = i === 0 ? -0.35 : 0.35;
+                    group.add(brow);
+                });
+            }
+
+            return group;
+        }
+
         function rebuildLobbyCharacter() {
             rainbowMats = [];
             if (lobbyChar) lobbyGroup.remove(lobbyChar);
@@ -1259,39 +1383,124 @@
             state.entities = [];
             state.tasks = [];
             state.walls = [];
+            state.brawlBullets = [];
+            state.brawlGems = [];
+            state.brawlGemScore = 0;
+            state.brawlHp = 5;
+            state.brawlMaxHp = 5;
+            state.brawlAmmo = 3;
+            state.brawlAmmoTimer = 0;
+            state.brawlSuper = 0;
+            state.neighborKeys = [];
+            state.neighborKeysFound = 0;
+            state.neighborDoor = null;
+            state.neighborBot = null;
+            state.neighborPatrolIdx = 0;
+            state.neighborYaw = Math.PI * 0.25;
             state.framedId = null;
             state.aiKillCooldown = 8;
             while (gameGroup.children.length > 0) gameGroup.remove(gameGroup.children[0]);
 
             // Floor
-            const floorSize = mode === '2v2_maze' ? 32 : 84;
+            const floorSize = mode === 'neighbor' ? 60 : mode === 'brawl_online' ? 64 : mode === '2v2_maze' ? 38 : 84;
+            scene.background = new THREE.Color(mode === 'neighbor' ? 0x60a5fa : 0x050816);
+            starField.visible = mode !== 'neighbor';
             const floor = new THREE.Mesh(
                 new THREE.PlaneGeometry(floorSize, floorSize),
-                new THREE.MeshStandardMaterial({ color: mode === '2v2_maze' ? 0x1e293b : 0x0f172a, roughness: 0.85 })
+                new THREE.MeshStandardMaterial({ color: mode === 'neighbor' ? 0x16a34a : mode === 'brawl_online' ? 0x0f766e : mode === '2v2_maze' ? 0x1e293b : 0x0f172a, roughness: 0.85 })
             );
             floor.rotation.x = -Math.PI / 2;
             gameGroup.add(floor);
 
-            // Grid helper
-            const grid = new THREE.GridHelper(floorSize, mode === '2v2_maze' ? 16 : 32, 0x38bdf8, 0x1e293b);
-            grid.position.y = 0.02;
-            gameGroup.add(grid);
+            // Grid helper (skip grid on suburban grass lawn in Neighbor mode)
+            if (mode !== 'neighbor') {
+                const grid = new THREE.GridHelper(floorSize, mode === 'brawl_online' ? 32 : mode === '2v2_maze' ? 19 : 32, mode === 'brawl_online' ? 0xfde047 : 0x38bdf8, mode === 'brawl_online' ? 0x115e59 : 0x1e293b);
+                grid.position.y = 0.02;
+                gameGroup.add(grid);
+            }
 
-            // Walls for 2v2 Maze or Full Among Us-style Spaceship Map
-            if (mode === '2v2_maze') {
-                const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
-                const wallDefs = [
-                    [0, -6, 12, 1.2], [0, 6, 12, 1.2],
-                    [-7, 0, 1.2, 10], [7, 0, 1.2, 10],
-                    [0, 0, 4, 4]
-                ];
-                wallDefs.forEach(([x, z, w, d]) => {
-                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), wallMat);
-                    m.position.set(x, 1.6, z);
+            // Walls for 2v2 Maze, Neighbor Stealth House, Brawl Online Arena, or Full Spaceship Map
+            if (mode === 'neighbor') {
+                // Wooden interior house floor
+                const houseFloor = new THREE.Mesh(
+                    new THREE.PlaneGeometry(48, 48),
+                    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 })
+                );
+                houseFloor.rotation.x = -Math.PI / 2;
+                houseFloor.position.y = 0.03;
+                gameGroup.add(houseFloor);
+
+                // Exterior suburban wall siding & warm cream interior walls
+                const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 });
+                const innerMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65 });
+                [
+                    // Outer House Walls
+                    [0, -24, 48, 1.5], [0, 24, 48, 1.5],
+                    [-24, 0, 1.5, 48], [24, 0, 1.5, 48],
+                    // Interior Room Walls with Doorways
+                    [-10, -8, 14, 1.2], [10, -8, 14, 1.2],
+                    [-10, 8, 14, 1.2], [10, 8, 14, 1.2],
+                    [0, -16, 1.2, 10], [0, 16, 1.2, 10]
+                ].forEach(([x, z, w, d], i) => {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.8, d), i < 4 ? wallMat : innerMat);
+                    m.position.set(x, 1.9, z);
                     gameGroup.add(m);
                     state.walls.push({ x, z, w, d });
                 });
-            } else {
+
+                // Suburban House Furniture (Sofa, Coffee Table, TV, Boxes)
+                const sofa = new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.2, 2.2), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 }));
+                sofa.position.set(-14, 0.6, 0);
+                gameGroup.add(sofa);
+                const coffeeTable = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 1.6), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 }));
+                coffeeTable.position.set(-14, 0.33, 3.0);
+                gameGroup.add(coffeeTable);
+                const tvStand = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.0, 1.0), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+                tvStand.position.set(-14, 0.5, 5.5);
+                gameGroup.add(tvStand);
+                const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.7, 0.15), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+                tvScreen.position.set(-14, 1.85, 5.5);
+                gameGroup.add(tvScreen);
+                const crate1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), new THREE.MeshStandardMaterial({ color: 0xb45309 }));
+                crate1.position.set(12, 1.1, 0);
+                gameGroup.add(crate1);
+
+                // 3 Glowing Keys hidden around the house
+                const keyDefs = [
+                    { x: -18, z: -18, color: 0xfde047, name: 'Gold Key' },
+                    { x: 18, z: -18, color: 0x38bdf8, name: 'Blue Key' },
+                    { x: 18, z: 18, color: 0xf43f5e, name: 'Red Key' }
+                ];
+                keyDefs.forEach(kd => {
+                    const keyMesh = new THREE.Mesh(
+                        new THREE.TorusKnotGeometry(0.55, 0.16, 48, 8),
+                        new THREE.MeshStandardMaterial({ color: kd.color, emissive: kd.color, emissiveIntensity: 0.65 })
+                    );
+                    keyMesh.position.set(kd.x, 1.4, kd.z);
+                    gameGroup.add(keyMesh);
+                    state.neighborKeys.push({ mesh: keyMesh, collected: false, name: kd.name });
+                });
+                // Locked Basement Door (Goal!)
+                const door = new THREE.Mesh(
+                    new THREE.BoxGeometry(4.2, 4.4, 0.8),
+                    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.55 })
+                );
+                door.position.set(0, 2.2, -23);
+                gameGroup.add(door);
+                state.neighborDoor = door;
+                // Patrolling Human Neighbor AI
+                const nMesh = createHumanMesh({
+                    shirtColor: 0xfef3c7,
+                    pantsColor: 0x1e293b,
+                    skinColor: 0xf1c27d,
+                    hairColor: 0x3b2314,
+                    isNeighbor: true
+                });
+                nMesh.scale.set(1.12, 1.12, 1.12);
+                nMesh.position.set(0, 0, 0);
+                gameGroup.add(nMesh);
+                state.neighborBot = { mesh: nMesh, speed: 5.2, chaseSpeed: 7.4 };
+            } else if (mode === 'brawl_online') {
                 const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 });
                 const borderMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
                 const shipWalls = [
@@ -1330,52 +1539,59 @@
             }
 
             // Determine Role
-            if (mode === '2v2_maze') {
+            if (mode === 'neighbor') {
+                state.role = 'sneaker';
+            } else if (mode === '2v2_maze' || mode === 'brawl_online') {
                 state.role = 'team_blue';
             } else {
                 const impChance = state.isVIPPlus || state.isVIP ? 0.9 : state.isStarterVIP ? 0.3 : 0.25;
                 state.role = Math.random() < impChance ? 'impostor' : 'crewmate';
             }
 
-            const total = mode === '1v1' ? 2 : mode === '2v2_maze' ? 4 : mode === '3v3' ? 6 : state.playerCount;
+            const total = mode === 'neighbor' ? 1 : mode === '1v1' ? 2 : mode === '2v2_maze' ? 4 : (mode === '3v3' || mode === 'brawl_online') ? 6 : state.playerCount;
 
             // Player
             const pSuit = SUITS.find(s => s.id === state.selectedSuitId) || SUITS[0];
-            const pMesh = createCrewmateMesh(
-                pSuit.id === 'rainbow' ? 'rainbow' : pSuit.num,
-                state.selectedEyeId,
-                state.selectedHatId,
-                state.selectedBackId,
-                state.glassMode && (state.isStarterVIP || state.isVIP || state.isVIPPlus),
-                pSuit.id === 'invisible'
-            );
-            pMesh.position.set(mode === '2v2_maze' ? -10 : 0, 0, mode === '2v2_maze' ? 0 : 7);
+            const pMesh = mode === 'neighbor'
+                ? createHumanMesh({ shirtColor: 0x2563eb, pantsColor: 0x334155, skinColor: 0xf1c27d, hairColor: 0x713f12, isNeighbor: false })
+                : createCrewmateMesh(
+                    pSuit.id === 'rainbow' ? 'rainbow' : pSuit.num,
+                    state.selectedEyeId,
+                    state.selectedHatId,
+                    state.selectedBackId,
+                    state.glassMode && (state.isStarterVIP || state.isVIP || state.isVIPPlus),
+                    pSuit.id === 'invisible'
+                );
+            pMesh.position.set(mode === 'neighbor' ? -18 : mode === 'brawl_online' ? -12 : mode === '2v2_maze' ? -10 : 0, 0, mode === 'neighbor' ? 18 : (mode === '2v2_maze' || mode === 'brawl_online') ? 0 : 7);
             gameGroup.add(pMesh);
             state.entities.push({
                 id: 'player', name: state.playerName, mesh: pMesh, alive: true, isPlayer: true,
                 role: state.role, vx: 0, vz: 0
             });
 
-            // Bots
+            // Bots (fill empty spots automatically in Brawl Online)
             for (let i = 1; i < total; i++) {
-                const suit = SUITS[i % 10];
+                const isBrawlRed = mode === 'brawl_online' && i >= 3;
+                const suit = mode === 'brawl_online' ? (isBrawlRed ? SUITS[0] : SUITS[1]) : SUITS[i % 10];
                 const botMesh = createCrewmateMesh(suit.num, 'classic', 'none', 'none', false, false);
                 const angle = (i / total) * Math.PI * 2;
-                const rx = mode === '2v2_maze' ? (i === 1 ? -10 : 10) : Math.cos(angle) * 24;
-                const rz = mode === '2v2_maze' ? (i % 2 === 0 ? -4 : 4) : Math.sin(angle) * 24;
+                const rx = mode === 'brawl_online' ? (isBrawlRed ? 12 : -12) : mode === '2v2_maze' ? (i === 1 ? -10 : 10) : Math.cos(angle) * 24;
+                const rz = mode === 'brawl_online' ? ((i % 3) - 1) * 6 : mode === '2v2_maze' ? (i % 2 === 0 ? -4 : 4) : Math.sin(angle) * 24;
                 botMesh.position.set(rx, 0, rz);
                 gameGroup.add(botMesh);
-                const botRole = mode === '2v2_maze'
-                    ? (i === 1 ? 'team_blue' : 'team_red')
-                    : (state.role !== 'impostor' && i === 1 ? 'impostor' : 'crewmate');
+                const botRole = mode === 'brawl_online'
+                    ? (isBrawlRed ? 'team_red' : 'team_blue')
+                    : mode === '2v2_maze'
+                        ? (i === 1 ? 'team_blue' : 'team_red')
+                        : (state.role !== 'impostor' && i === 1 ? 'impostor' : 'crewmate');
                 state.entities.push({
                     id: `bot_${i}`, name: `Bot ${i}`, mesh: botMesh, alive: true, isPlayer: false,
-                    role: botRole, dirX: (Math.random()-0.5), dirZ: (Math.random()-0.5)
+                    role: botRole, hp: 3, dirX: (Math.random()-0.5), dirZ: (Math.random()-0.5)
                 });
             }
 
             // Task Stations
-            if (mode !== '2v2_maze') {
+            if (mode !== 'neighbor' && mode !== '2v2_maze' && mode !== 'brawl_online') {
                 const taskCoords = [[-28, -28], [28, -28], [0, 30]];
                 taskCoords.forEach(([x, z], idx) => {
                     const pad = new THREE.Mesh(
@@ -1392,27 +1608,35 @@
             gameGroup.visible = true;
             document.getElementById('lobby-screen').classList.add('hidden');
             document.getElementById('hud-layer').classList.remove('hidden');
-            document.getElementById('hud-mode-badge').textContent = mode === '2v2_maze' ? '2v2 Maze' : mode.toUpperCase();
+            document.getElementById('hud-mode-badge').textContent = mode === 'neighbor' ? '🏚️ NEIGHBOR STEALTH' : mode === 'brawl_online' ? '⚔️ BRAWL ONLINE' : mode === '2v2_maze' ? '2v2 Maze' : mode.toUpperCase();
 
             // Show role buttons
-            const isKiller = state.role === 'impostor' || state.role === 'team_blue';
+            const isNeighbor = mode === 'neighbor';
+            const isBrawl = mode === 'brawl_online';
+            const isKiller = !isNeighbor && !isBrawl && (state.role === 'impostor' || state.role === 'team_blue');
             document.getElementById('btn-kill').classList.toggle('hidden', !isKiller);
-            document.getElementById('btn-task').classList.toggle('hidden', state.role !== 'crewmate');
-            document.getElementById('btn-lights').classList.toggle('hidden', state.role !== 'impostor');
-            document.getElementById('btn-frame').classList.toggle('hidden', state.role !== 'impostor');
-            document.getElementById('btn-invis').classList.toggle('hidden', !(state.role === 'impostor' && state.isVIPPlus));
-            document.getElementById('btn-meeting').classList.toggle('hidden', mode === '2v2_maze');
+            document.getElementById('btn-brawl-blast').classList.toggle('hidden', !isBrawl);
+            document.getElementById('btn-brawl-super').classList.toggle('hidden', !isBrawl);
+            document.getElementById('btn-task').classList.toggle('hidden', isNeighbor || isBrawl || state.role !== 'crewmate');
+            document.getElementById('btn-lights').classList.toggle('hidden', isNeighbor || isBrawl || state.role !== 'impostor');
+            document.getElementById('btn-frame').classList.toggle('hidden', isNeighbor || isBrawl || state.role !== 'impostor');
+            document.getElementById('btn-invis').classList.toggle('hidden', isNeighbor || isBrawl || !(state.role === 'impostor' && state.isVIPPlus));
+            document.getElementById('btn-meeting').classList.toggle('hidden', isNeighbor || isBrawl || mode === '2v2_maze');
 
             // Role Reveal Banner
             const rr = document.getElementById('role-reveal-screen');
-            document.getElementById('role-reveal-emoji').textContent = mode === '2v2_maze' ? '⚔️' : state.role === 'impostor' ? '🗡️' : '🚀';
-            document.getElementById('role-reveal-title').textContent = mode === '2v2_maze' ? 'TEAM BLUE' : state.role === 'impostor' ? 'IMPOSTOR' : 'CREWMATE';
-            document.getElementById('role-reveal-title').className = `font-game text-4xl sm:text-5xl font-bold mb-2 ${state.role === 'impostor' ? 'text-rose-500' : 'text-sky-400'}`;
-            document.getElementById('role-reveal-sub').textContent = mode === '2v2_maze'
-                ? 'Eliminate both Red Team enemies inside the 3D Maze!'
-                : state.role === 'impostor'
-                    ? 'Eliminate Crewmates and sabotage the lights!'
-                    : 'Complete all 3 tasks in 5 minutes without getting eliminated!';
+            document.getElementById('role-reveal-emoji').textContent = isNeighbor ? '🏚️' : isBrawl ? '⚔️' : mode === '2v2_maze' ? '⚔️' : state.role === 'impostor' ? '🗡️' : '🚀';
+            document.getElementById('role-reveal-title').textContent = isNeighbor ? 'NEIGHBOR STEALTH' : isBrawl ? 'BRAWL ONLINE 3v3' : mode === '2v2_maze' ? 'TEAM BLUE' : state.role === 'impostor' ? 'IMPOSTOR' : 'CREWMATE';
+            document.getElementById('role-reveal-title').className = `font-game text-4xl sm:text-5xl font-bold mb-2 ${isNeighbor ? 'text-fuchsia-400' : isBrawl ? 'text-amber-400' : state.role === 'impostor' ? 'text-rose-500' : 'text-sky-400'}`;
+            document.getElementById('role-reveal-sub').textContent = isNeighbor
+                ? 'Find all 3 glowing Keys hidden in the house and unlock the green Basement Door without getting caught!'
+                : isBrawl
+                ? 'Press SPACE or 🔥 BLAST to shoot Red Team bots! Collect 5 gems or knock out all enemies to win!'
+                : mode === '2v2_maze'
+                    ? 'Eliminate both Red Team enemies inside the 3D Maze!'
+                    : state.role === 'impostor'
+                        ? 'Eliminate Crewmates and sabotage the lights!'
+                        : 'Complete all 3 tasks in 5 minutes without getting eliminated!';
             rr.classList.remove('hidden');
             setTimeout(() => rr.classList.add('hidden'), 1800);
         }
@@ -1438,6 +1662,8 @@
 
         function returnToHub() {
             state.screen = 'lobby';
+            scene.background = new THREE.Color(0x050816);
+            starField.visible = true;
             document.getElementById('gameover-screen').classList.add('hidden');
             document.getElementById('hud-layer').classList.add('hidden');
             document.getElementById('lobby-screen').classList.remove('hidden');
@@ -1629,14 +1855,76 @@
             }
         }
 
+        function fireBrawlBlast() {
+            if (state.gameMode !== 'brawl_online') return;
+            const p = state.entities.find(e => e.isPlayer);
+            if (!p || !p.alive) return;
+            if (state.brawlAmmo < 1) {
+                showToast('Reloading ammo...');
+                return;
+            }
+            state.brawlAmmo -= 1;
+            const angle = p.mesh.rotation.y;
+            const b = new THREE.Mesh(
+                new THREE.SphereGeometry(0.38, 12, 12),
+                new THREE.MeshBasicMaterial({ color: 0xfde047 })
+            );
+            b.position.set(p.mesh.position.x + Math.sin(angle) * 1.4, 1.35, p.mesh.position.z + Math.cos(angle) * 1.4);
+            gameGroup.add(b);
+            state.brawlBullets.push({ mesh: b, vx: Math.sin(angle) * 28, vz: Math.cos(angle) * 28, life: 1.4, fromPlayer: true });
+        }
+
+        function fireBrawlSuper() {
+            if (state.gameMode !== 'brawl_online') return;
+            if (state.brawlSuper < 100) {
+                showToast(`Super charging (${Math.floor(state.brawlSuper)}%) — hit enemies!`);
+                return;
+            }
+            const p = state.entities.find(e => e.isPlayer);
+            if (!p || !p.alive) return;
+            state.brawlSuper = 0;
+            const baseAngle = p.mesh.rotation.y;
+            [-0.4, -0.2, 0, 0.2, 0.4].forEach(offset => {
+                const angle = baseAngle + offset;
+                const b = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.46, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xf472b6 })
+                );
+                b.position.set(p.mesh.position.x + Math.sin(angle) * 1.4, 1.35, p.mesh.position.z + Math.cos(angle) * 1.4);
+                gameGroup.add(b);
+                state.brawlBullets.push({ mesh: b, vx: Math.sin(angle) * 32, vz: Math.cos(angle) * 32, life: 1.5, fromPlayer: true });
+            });
+            showToast('⭐ SUPER BLAST!');
+        }
+
         // Input Handling
         const keys = {};
         let joyVec = { x: 0, z: 0 };
+        let fpDragging = false;
+        let fpLastX = 0;
+        canvas.addEventListener('mousedown', e => { if (state.screen === 'playing' && state.gameMode === 'neighbor') { fpDragging = true; fpLastX = e.clientX; } });
+        window.addEventListener('mouseup', () => { fpDragging = false; });
+        window.addEventListener('mousemove', e => {
+            if (!fpDragging || state.screen !== 'playing' || state.gameMode !== 'neighbor') return;
+            state.neighborYaw -= (e.clientX - fpLastX) * 0.008;
+            fpLastX = e.clientX;
+        });
+        canvas.addEventListener('touchstart', e => { if (state.screen === 'playing' && state.gameMode === 'neighbor') { fpDragging = true; fpLastX = e.touches[0].clientX; } });
+        canvas.addEventListener('touchend', () => { fpDragging = false; });
+        canvas.addEventListener('touchmove', e => {
+            if (!fpDragging || state.screen !== 'playing' || state.gameMode !== 'neighbor') return;
+            state.neighborYaw -= (e.touches[0].clientX - fpLastX) * 0.008;
+            fpLastX = e.touches[0].clientX;
+        });
         window.addEventListener('keydown', e => {
             keys[e.key.toLowerCase()] = true;
             if (state.screen === 'playing') {
                 if (e.key.toLowerCase() === 'e') tryDoTask();
-                if (e.key === ' ') tryKill();
+                if (e.key === ' ') {
+                    if (state.gameMode === 'brawl_online') fireBrawlBlast();
+                    else tryKill();
+                }
+                if (e.key.toLowerCase() === 'q' && state.gameMode === 'brawl_online') fireBrawlSuper();
                 if (e.key.toLowerCase() === 'f' && state.role === 'impostor') tryFrame();
                 if (e.key.toLowerCase() === 'v' && state.isVIPPlus && state.role === 'impostor') {
                     state.invisTimer = 10;
@@ -1671,6 +1959,9 @@
         document.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
         });
+        document.getElementById('btn-close-task').onclick = () => {
+            document.getElementById('modal-task').classList.add('hidden');
+        };
         document.getElementById('btn-open-wardrobe').onclick = () => { renderWardrobe(); document.getElementById('modal-wardrobe').classList.remove('hidden'); };
         document.getElementById('btn-open-shop').onclick = () => { renderShop(); document.getElementById('modal-shop').classList.remove('hidden'); };
         document.getElementById('btn-open-support').onclick = () => { document.getElementById('modal-support').classList.remove('hidden'); };
@@ -1800,6 +2091,38 @@
         };
 
         document.getElementById('btn-play').onclick = () => startMatch('normal');
+        document.getElementById('btn-neighbor').onclick = () => startMatch('neighbor');
+        document.getElementById('btn-brawl-online').onclick = () => {
+            startMatch('brawl_online');
+            if (typeof Peer === 'undefined') return;
+            try {
+                if (state.peer) state.peer.destroy();
+                state.mpConnections = [];
+                state.mpRemotePlayers = {};
+                state.mpRoomCode = 'BRAWL-PUBLIC';
+                // Try hosting the public Brawl Online lobby first
+                const hostPeer = new Peer('crewmate3d-brawl-public');
+                state.peer = hostPeer;
+                hostPeer.on('open', () => {
+                    showToast('🌐 Online Brawl Lobby Ready! Bots filling empty spots.');
+                });
+                hostPeer.on('connection', conn => bindMpConn(conn));
+                hostPeer.on('error', () => {
+                    // Lobby already exists — join it as a real player!
+                    const joinPeer = new Peer();
+                    state.peer = joinPeer;
+                    joinPeer.on('open', () => {
+                        const conn = joinPeer.connect('crewmate3d-brawl-public');
+                        bindMpConn(conn);
+                        showToast('🌐 Joined live Brawl Online match!');
+                    });
+                });
+            } catch (err) {
+                showToast('Playing Brawl Online with AI bots!');
+            }
+        };
+        document.getElementById('btn-brawl-blast').onclick = fireBrawlBlast;
+        document.getElementById('btn-brawl-super').onclick = fireBrawlSuper;
         document.getElementById('btn-exit-match').onclick = returnToHub;
         document.getElementById('btn-return-hub').onclick = returnToHub;
         document.getElementById('btn-task').onclick = tryDoTask;
@@ -1891,10 +2214,6 @@
             });
             state.peer.on('error', () => setMpStatus('Could not find that room code. Check the letters!'));
         };
-                g.appendChild(b);
-            });
-            document.getElementById('modal-meeting').classList.remove('hidden');
-        };
         document.getElementById('btn-skip-vote').onclick = () => {
             document.getElementById('modal-meeting').classList.add('hidden');
             showToast('Vote skipped!');
@@ -1978,27 +2297,186 @@
             } else if (state.screen === 'playing') {
                 const p = state.entities.find(e => e.isPlayer);
                 if (p && p.alive) {
-                    const moveX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joyVec.x;
-                    const moveZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + joyVec.z;
-                    const mag = Math.hypot(moveX, moveZ);
-                    if (mag > 0.05) {
-                        const speed = 11;
-                        const nx = p.mesh.position.x + (moveX / Math.max(mag, 1)) * speed * dt;
-                        const nz = p.mesh.position.z + (moveZ / Math.max(mag, 1)) * speed * dt;
-                        const bound = state.gameMode === '2v2_maze' ? 14.5 : 40;
+                    if (state.gameMode === 'neighbor') {
+                        // First-person movement & look through the character's eyes
+                        const turnInput = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joyVec.x;
+                        const fwdInput = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0) - joyVec.z;
+                        state.neighborYaw -= turnInput * 2.4 * dt;
+                        const moveSpeed = 10.5;
+                        const nx = p.mesh.position.x + Math.sin(state.neighborYaw) * fwdInput * moveSpeed * dt;
+                        const nz = p.mesh.position.z + Math.cos(state.neighborYaw) * fwdInput * moveSpeed * dt;
+                        const bound = 22.5;
                         p.mesh.position.x = Math.max(-bound, Math.min(bound, nx));
                         p.mesh.position.z = Math.max(-bound, Math.min(bound, nz));
-                        p.mesh.rotation.y = Math.atan2(moveX, moveZ);
+                        p.mesh.rotation.y = state.neighborYaw;
+                        p.mesh.visible = false; // Hide own body so it doesn't block first-person view
+                        camera.position.set(p.mesh.position.x, 2.25, p.mesh.position.z);
+                        camera.lookAt(
+                            p.mesh.position.x + Math.sin(state.neighborYaw) * 8,
+                            2.1,
+                            p.mesh.position.z + Math.cos(state.neighborYaw) * 8
+                        );
+                    } else {
+                        const moveX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + joyVec.x;
+                        const moveZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + joyVec.z;
+                        const mag = Math.hypot(moveX, moveZ);
+                        if (mag > 0.05) {
+                            const speed = state.gameMode === 'brawl_online' ? 12.5 : 11;
+                            const nx = p.mesh.position.x + (moveX / Math.max(mag, 1)) * speed * dt;
+                            const nz = p.mesh.position.z + (moveZ / Math.max(mag, 1)) * speed * dt;
+                            const bound = state.gameMode === 'brawl_online' ? 30 : state.gameMode === '2v2_maze' ? 17.5 : 40;
+                            p.mesh.position.x = Math.max(-bound, Math.min(bound, nx));
+                            p.mesh.position.z = Math.max(-bound, Math.min(bound, nz));
+                            p.mesh.rotation.y = Math.atan2(moveX, moveZ);
+                        }
+                        // Smooth Camera Follow
+                        camera.position.x += (p.mesh.position.x - camera.position.x) * 0.1;
+                        camera.position.y += (12 - camera.position.y) * 0.1;
+                        camera.position.z += ((p.mesh.position.z + 13) - camera.position.z) * 0.1;
+                        camera.lookAt(p.mesh.position.x, 1.2, p.mesh.position.z);
                     }
-                    // Camera follow
-                    camera.position.set(p.mesh.position.x, 12, p.mesh.position.z + 13);
-                    camera.lookAt(p.mesh.position.x, 1.2, p.mesh.position.z);
+
+                    // Neighbor Stealth Mode: keys, patrolling/chasing AI, basement escape
+                    if (state.gameMode === 'neighbor') {
+                        state.neighborKeys.forEach((k, i) => {
+                            if (k.collected) return;
+                            k.mesh.rotation.y += dt * 2.2;
+                            k.mesh.position.y = 1.4 + Math.sin(t * 3 + i) * 0.25;
+                            if (p.mesh.position.distanceTo(k.mesh.position) < 2.1) {
+                                k.collected = true;
+                                k.mesh.visible = false;
+                                state.neighborKeysFound++;
+                                showToast(`🔑 Found ${k.name}! (${state.neighborKeysFound}/3)`);
+                            }
+                        });
+                        if (state.neighborDoor && p.mesh.position.distanceTo(state.neighborDoor.position) < 3.2) {
+                            if (state.neighborKeysFound >= 3) {
+                                endMatch(true, 'You unlocked the Basement Door and escaped!');
+                            }
+                        }
+                        if (state.neighborBot) {
+                            const nb = state.neighborBot;
+                            const distToP = nb.mesh.position.distanceTo(p.mesh.position);
+                            let tx = 0, tz = 0, spd = nb.speed;
+                            if (distToP < 13) {
+                                tx = p.mesh.position.x;
+                                tz = p.mesh.position.z;
+                                spd = nb.chaseSpeed;
+                            } else {
+                                const pts = [[-14, -14], [14, -14], [14, 14], [-14, 14]];
+                                const pt = pts[state.neighborPatrolIdx];
+                                tx = pt[0]; tz = pt[1];
+                                if (Math.hypot(tx - nb.mesh.position.x, tz - nb.mesh.position.z) < 2) {
+                                    state.neighborPatrolIdx = (state.neighborPatrolIdx + 1) % pts.length;
+                                }
+                            }
+                            const dx = tx - nb.mesh.position.x;
+                            const dz = tz - nb.mesh.position.z;
+                            const d = Math.hypot(dx, dz) || 1;
+                            nb.mesh.position.x += (dx / d) * spd * dt;
+                            nb.mesh.position.z += (dz / d) * spd * dt;
+                            nb.mesh.rotation.y = Math.atan2(dx, dz);
+                            if (distToP < 1.9) {
+                                endMatch(false, 'The Neighbor caught you sneaking around!');
+                            }
+                        }
+                    }
+
+                    // Brawl Online: ammo recharge, collect gems, AI fighting & bullets
+                    if (state.gameMode === 'brawl_online') {
+                        if (state.brawlAmmo < 3) {
+                            state.brawlAmmoTimer += dt;
+                            if (state.brawlAmmoTimer >= 0.85) {
+                                state.brawlAmmoTimer = 0;
+                                state.brawlAmmo++;
+                            }
+                        }
+                        for (let i = state.brawlGems.length - 1; i >= 0; i--) {
+                            const g = state.brawlGems[i];
+                            g.rotation.y += dt * 2.5;
+                            g.position.y = 1.25 + Math.sin(t * 3.5 + i) * 0.28;
+                            if (p.mesh.position.distanceTo(g.position) < 1.9) {
+                                gameGroup.remove(g);
+                                state.brawlGems.splice(i, 1);
+                                state.brawlGemScore++;
+                                showToast(`💎 Gem collected! (${state.brawlGemScore}/5)`);
+                                if (state.brawlGemScore >= 5) endMatch(true, 'You collected all 5 Brawl Gems!');
+                            }
+                        }
+                        // AI Bots move & shoot back!
+                        for (const bot of state.entities) {
+                            if (bot.isPlayer || !bot.alive) continue;
+                            const dx = p.mesh.position.x - bot.mesh.position.x;
+                            const dz = p.mesh.position.z - bot.mesh.position.z;
+                            const dist = Math.hypot(dx, dz) || 1;
+                            if (bot.role === 'team_red') {
+                                if (dist > 6) {
+                                    bot.mesh.position.x += (dx / dist) * 4.2 * dt;
+                                    bot.mesh.position.z += (dz / dist) * 4.2 * dt;
+                                }
+                                bot.mesh.rotation.y = Math.atan2(dx, dz);
+                                bot.shootCd = (bot.shootCd || 1.5) - dt;
+                                if (bot.shootCd <= 0 && dist < 18) {
+                                    bot.shootCd = 2.0 + Math.random() * 1.2;
+                                    const eb = new THREE.Mesh(
+                                        new THREE.SphereGeometry(0.32, 10, 10),
+                                        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+                                    );
+                                    eb.position.set(bot.mesh.position.x, 1.35, bot.mesh.position.z);
+                                    gameGroup.add(eb);
+                                    state.brawlBullets.push({
+                                        mesh: eb, vx: (dx / dist) * 16, vz: (dz / dist) * 16, life: 1.5, fromPlayer: false
+                                    });
+                                }
+                            } else {
+                                // Friendly blue bot roams nearby
+                                bot.mesh.position.x += Math.sin(t + bot.mesh.id) * 2.5 * dt;
+                                bot.mesh.position.z += Math.cos(t + bot.mesh.id) * 2.5 * dt;
+                            }
+                        }
+                        for (let i = state.brawlBullets.length - 1; i >= 0; i--) {
+                            const bl = state.brawlBullets[i];
+                            bl.mesh.position.x += bl.vx * dt;
+                            bl.mesh.position.z += bl.vz * dt;
+                            bl.life -= dt;
+                            let hit = false;
+                            if (bl.fromPlayer) {
+                                for (const bot of state.entities) {
+                                    if (!bot.isPlayer && bot.alive && bot.role === 'team_red' && bl.mesh.position.distanceTo(bot.mesh.position) < 1.8) {
+                                        bot.hp = (bot.hp || 3) - 1;
+                                        state.brawlSuper = Math.min(100, state.brawlSuper + 34);
+                                        hit = true;
+                                        if (bot.hp <= 0) {
+                                            bot.alive = false;
+                                            bot.mesh.visible = false;
+                                            state.kills++;
+                                            showToast(`💥 Knocked out ${bot.name}!`);
+                                            const redLeft = state.entities.filter(e => e.alive && e.role === 'team_red').length;
+                                            if (redLeft === 0) endMatch(true, 'You knocked out all Red Team bots!');
+                                        }
+                                        break;
+                                    }
+                                }
+                            } else if (bl.mesh.position.distanceTo(p.mesh.position) < 1.5) {
+                                hit = true;
+                                state.brawlHp -= 1;
+                                showToast(`💔 Hit! HP: ${state.brawlHp}/${state.brawlMaxHp}`);
+                                if (state.brawlHp <= 0) {
+                                    endMatch(false, 'You were knocked out by Red Team!');
+                                }
+                            }
+                            if (hit || bl.life <= 0) {
+                                gameGroup.remove(bl.mesh);
+                                state.brawlBullets.splice(i, 1);
+                            }
+                        }
+                    }
 
                     // Visibility / Invisibility timer
                     if (state.invisTimer > 0) {
                         state.invisTimer = Math.max(0, state.invisTimer - dt);
                         p.mesh.visible = false;
-                    } else {
+                    } else if (state.gameMode !== 'neighbor') {
                         p.mesh.visible = true;
                     }
 
@@ -2030,9 +2508,15 @@
                 const secs = String(Math.floor(state.timeLeft % 60)).padStart(2, '0');
                 document.getElementById('hud-timer').textContent = `${mins}:${secs}`;
                 const aliveCount = state.entities.filter(e => e.alive).length;
-                document.getElementById('hud-role').textContent = state.role.toUpperCase().replace('_', ' ');
+                document.getElementById('hud-role').textContent = state.gameMode === 'neighbor' ? 'SNEAKER' : state.gameMode === 'brawl_online' ? 'TEAM BLUE (3v3)' : state.role.toUpperCase().replace('_', ' ');
                 document.getElementById('hud-status').textContent =
-                    state.role === 'crewmate' ? `Tasks: ${state.tasksDone} / ${state.tasksTotal} • Alive: ${aliveCount}` : `Kills: ${state.kills} • Alive: ${aliveCount}`;
+                    state.gameMode === 'neighbor'
+                        ? `🔑 Keys: ${state.neighborKeysFound}/3 • Escape through the green Basement Door!`
+                        : state.gameMode === 'brawl_online'
+                        ? `❤️ ${state.brawlHp}/${state.brawlMaxHp} • Ammo: ${'●'.repeat(state.brawlAmmo)}${'○'.repeat(3 - state.brawlAmmo)} • ⭐ ${Math.floor(state.brawlSuper)}% • 💎 ${state.brawlGemScore}/5`
+                        : state.role === 'crewmate'
+                            ? `Tasks: ${state.tasksDone} / ${state.tasksTotal} • Alive: ${aliveCount}`
+                            : `Kills: ${state.kills} • Alive: ${aliveCount}`;
                 if (state.timeLeft <= 0) {
                     endMatch(state.role === 'impostor', 'Time ran out!');
                 }
